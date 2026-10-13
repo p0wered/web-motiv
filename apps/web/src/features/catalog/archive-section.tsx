@@ -6,8 +6,10 @@ import { Section } from '../../components/section.tsx';
 import { Notice } from '../../components/ui.tsx';
 
 interface ArchiveSectionProps {
-  /** «этап», «шаблон» — в текстах кнопок и подтверждений. */
+  /** «этап», «схему» (винительный падеж) — в текстах кнопок и подтверждений. */
   noun: string;
+  /** Женский род: «Архивную схему», «не использовалась». */
+  feminine?: boolean;
   name: string;
   archived: boolean;
   /** Почему нельзя в архив; `null` — можно. */
@@ -30,11 +32,12 @@ function ActionRow({ text, action }: { text: ReactNode; action: ReactNode }) {
 }
 
 /**
- * Архив и удаление этапа или шаблона (PLAN.md §3.5): использованное только архивируется —
+ * Архив и удаление этапа или схемы (PLAN.md §3.5): использованное только архивируется —
  * из библиотеки уходит, но заказы и история его помнят.
  */
 export function ArchiveSection({
   noun,
+  feminine = false,
   name,
   archived,
   archiveBlocked,
@@ -50,7 +53,7 @@ export function ArchiveSection({
       <div className="-my-4 flex flex-col divide-y divide-line">
         {archived ? (
           <ActionRow
-            text={`Архивный ${noun} нельзя выбрать для новых заказов и нельзя изменить.`}
+            text={`${feminine ? 'Архивную' : 'Архивный'} ${noun} нельзя выбрать для новых заказов и нельзя изменить.`}
             action={
               <Button icon={ArchiveRestore} disabled={pending} onClick={() => onArchive(false)}>
                 Восстановить
@@ -72,7 +75,10 @@ export function ArchiveSection({
           />
         )}
         <ActionRow
-          text={deleteBlocked ?? `Ещё нигде не использовался — можно удалить совсем.`}
+          text={
+            deleteBlocked ??
+            `Ещё нигде не ${feminine ? 'использовалась' : 'использовался'} — можно удалить совсем.`
+          }
           action={
             <Button
               variant="danger-soft"

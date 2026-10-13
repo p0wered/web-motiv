@@ -11,6 +11,7 @@ import { type AppDb, openDb } from '../db/db.ts';
 import { ensureDemoRoles } from '../demo/seed-demo.ts';
 import { roles, userRoles, users } from '../db/schema.ts';
 import { dataPaths, ensureDataDirs } from '../paths.ts';
+import { ensureSystemStatuses } from '../statuses/statuses-service.ts';
 import { testConfig } from './test-config.ts';
 
 /** Слабые параметры scrypt — только чтобы тесты не ждали по 300 мс на пароль. */
@@ -32,6 +33,7 @@ export async function createTestApp(config: Partial<AppConfig> = {}): Promise<Te
   ensureDataDirs(dataPaths(dataDir));
   // Тесты пользуются должностями из демо (Менеджер, Бухгалтер, Склад…).
   ensureDemoRoles(db);
+  ensureSystemStatuses(db);
   const hasher = testHasher();
   const loginLimiter = new LoginLimiter(DEFAULT_LIMITER_OPTIONS);
   const app = await buildApp(testConfig({ dataDir, ...config }), { db, hasher, loginLimiter });

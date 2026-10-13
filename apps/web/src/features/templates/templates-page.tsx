@@ -12,7 +12,7 @@ import { type Column, Table } from '../../components/table.tsx';
 const COLUMNS: Column<Template>[] = [
   {
     id: 'name',
-    header: 'Шаблон',
+    header: 'Схема',
     width: 'minmax(220px, 2fr)',
     cell: (template) => (
       <span className="block min-w-0">
@@ -27,11 +27,23 @@ const COLUMNS: Column<Template>[] = [
     id: 'stages',
     header: 'Этапы',
     width: 'minmax(280px, 3fr)',
-    cell: (template) => (
-      <span className="line-clamp-2 text-[13px] text-muted">
-        {template.stages.map((stage) => stage.name).join(' → ')}
-      </span>
-    ),
+    cell: (template) => {
+      const branches = template.stages.filter(
+        (stage) => stage.next.length + (stage.toArchive ? 1 : 0) > 1,
+      ).length;
+      return (
+        <span className="block min-w-0">
+          <span className="line-clamp-2 text-[13px] text-muted">
+            {template.stages.map((stage) => stage.name).join(' → ')}
+          </span>
+          {branches > 0 && (
+            <span className="block text-xs text-subtle">
+              {branches} {plural(branches, ['развилка', 'развилки', 'развилок'])}
+            </span>
+          )}
+        </span>
+      );
+    },
   },
   {
     id: 'orders',
@@ -58,12 +70,12 @@ export function TemplatesPage() {
 
   return (
     <Page
-      title="Шаблоны"
-      description="Последовательности этапов, по которым идут заказы"
+      title="Схемы"
+      description="Пути заказа: этапы по порядку и развилки между ними"
       actions={
         <>
           <Segmented
-            label="Какие шаблоны показать"
+            label="Какие схемы показать"
             value={view}
             onChange={setView}
             segments={[
@@ -76,7 +88,7 @@ export function TemplatesPage() {
             className={buttonClasses({ variant: 'primary', rounded: 'xl' })}
           >
             <Plus aria-hidden size={15} strokeWidth={1.75} />
-            Добавить шаблон
+            Добавить схему
           </Link>
         </>
       }
@@ -86,11 +98,11 @@ export function TemplatesPage() {
         <LoadError error={templates.error} onRetry={() => void templates.refetch()} />
       )}
       {templates.data && rows.length === 0 && (
-        <EmptyState title={view === 'archived' ? 'Архив пуст' : 'Шаблонов пока нет'} />
+        <EmptyState title={view === 'archived' ? 'Архив пуст' : 'Схем пока нет'} />
       )}
       {rows.length > 0 && (
         <Table
-          label="Шаблоны"
+          label="Схемы"
           columns={COLUMNS}
           rows={rows}
           rowKey={(template) => template.id}

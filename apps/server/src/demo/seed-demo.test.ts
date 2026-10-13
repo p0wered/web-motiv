@@ -5,7 +5,7 @@ import path from 'node:path';
 import { asc } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../db/db.ts';
-import { events, files, orders, users } from '../db/schema.ts';
+import { events, files, orders, subOrderMoves, subOrders, users } from '../db/schema.ts';
 import { dataPaths, ensureDataDirs } from '../paths.ts';
 import { testHasher } from '../test-support/test-app.ts';
 import { seedDemo, SeedError } from './seed-demo.ts';
@@ -32,10 +32,22 @@ describe('seed-demo', () => {
     ]);
     expect(db.select().from(users).all()).toHaveLength(6);
 
-    const statuses = db.select({ status: orders.status }).from(orders).all();
-    expect(statuses).toHaveLength(result.orders);
-    expect(statuses.filter((row) => row.status === 'completed')).toHaveLength(2);
-    expect(statuses.filter((row) => row.status === 'cancelled')).toHaveLength(1);
+    const states = db
+      .select({ state: orders.state })
+      .from(orders)
+      .all()
+      .map((row) => row.state);
+    expect(states).toHaveLength(result.orders);
+    expect(states.filter((state) => state === 'archived')).toHaveLength(3);
+    expect(states.filter((state) => state === 'draft')).toHaveLength(1);
+
+    // Есть всё, что стоит показать: выделение, хвост, возврат, отмена.
+    const kinds = db.select({ kind: subOrders.kind }).from(subOrders).all();
+    expect(kinds.filter((row) => row.kind === 'split')).toHaveLength(1);
+    expect(kinds.filter((row) => row.kind === 'tail')).toHaveLength(1);
+    const moves = db.select({ kind: subOrderMoves.kind }).from(subOrderMoves).all();
+    expect(moves.some((row) => row.kind === 'return')).toBe(true);
+    expect(moves.some((row) => row.kind === 'cancel')).toBe(true);
 
     // Каждый файл на диске и совпадает с записью.
     const fileRows = db.select().from(files).all();
@@ -62,7 +74,7 @@ describe('seed-demo', () => {
     }
   });
 
-  it('свои сотрудники остаются; в базу с шаблонами или заказами демо не добавляется', async () => {
+  it('свои сотрудники остаются; в базу со схемами или заказами демо не добавляется', async () => {
     const { db, paths } = emptyData();
     db.insert(users)
       .values({ login: 'boss', fullName: 'Начальник', passwordHash: 'x', createdAt: new Date() })

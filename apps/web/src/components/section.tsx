@@ -20,7 +20,7 @@ export function Section({ title, description, aside, bar, children }: SectionPro
     // tabIndex — чтобы строка сохранения могла вернуть фокус на раздел, когда сворачивается.
     <section aria-labelledby={id} tabIndex={-1} className="flex flex-col gap-2 outline-none">
       <div className="flex items-end justify-between gap-3 px-1">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 id={id} className="text-sm font-semibold tracking-[-0.01em] text-fg">
             {title}
           </h2>

@@ -1,4 +1,4 @@
-import { plural, type Stage, type StageField } from '@webmotiv/shared';
+import { plural, type Stage, type StageExecutors, type StageField } from '@webmotiv/shared';
 import { Plus, Save } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -13,7 +13,8 @@ import { LoadError, Loading } from '../../components/status.tsx';
 import { TextArea } from '../../components/textarea.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
 import { ArchiveSection } from '../catalog/archive-section.tsx';
-import { ExecutorPicker, type ExecutorValue } from './executor-picker.tsx';
+import { DefaultStatusPicker } from './default-status-picker.tsx';
+import { ExecutorPicker, executorsValue } from './executor-picker.tsx';
 import { FieldBuilder } from './field-builder.tsx';
 import { fieldProblems } from './field-types.ts';
 
@@ -70,15 +71,24 @@ function InfoFields({
 }
 
 const FIELDS_DESCRIPTION = 'Что заполняет исполнитель, прежде чем отметить этап «Готово»';
+const EXECUTORS_DESCRIPTION =
+  'Кто двигает заказ дальше на этом этапе. Ответственный по заказу может это на любом этапе.';
+
+const sameExecutors = (a: StageExecutors, b: StageExecutors) =>
+  a.responsible === b.responsible &&
+  [...a.roleIds].sort().join() === [...b.roleIds].sort().join() &&
+  [...a.userIds].sort().join() === [...b.userIds].sort().join();
 
 export function StageNewPage() {
   const navigate = useNavigate();
   const create = useCreateStage();
   const [info, setInfo] = useState<Info>({ name: '', description: '' });
-  const [executor, setExecutor] = useState<ExecutorValue>({
-    executor: 'responsible',
-    executorRoleId: null,
+  const [executors, setExecutors] = useState<StageExecutors>({
+    responsible: true,
+    roleIds: [],
+    userIds: [],
   });
+  const [defaultStatusId, setDefaultStatusId] = useState<number | null>(null);
   const [fields, setFields] = useState<StageField[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const errors = formErrors(create.error);
@@ -89,7 +99,7 @@ export function StageNewPage() {
     setSubmitted(true);
     if (create.isPending || problems.size > 0) return;
     create.mutate(
-      { ...info, ...executor, fields },
+      { ...info, executors, defaultStatusId, fields },
       { onSuccess: (stage) => navigate(`/stages/${stage.id}`, { replace: true }) },
     );
   };
@@ -100,12 +110,14 @@ export function StageNewPage() {
         <Section title="Этап">
           <InfoFields value={info} onChange={setInfo} errors={errors} autoFocus />
         </Section>
-        <Section title="Исполнитель">
-          <ExecutorPicker
-            name="executor"
-            value={executor}
-            onChange={setExecutor}
-            error={errors.executorRoleId}
+        <Section title="Исполнители" description={EXECUTORS_DESCRIPTION}>
+          <ExecutorPicker value={executors} onChange={setExecutors} error={errors.executors} />
+        </Section>
+        <Section title="Статус">
+          <DefaultStatusPicker
+            value={defaultStatusId}
+            onChange={setDefaultStatusId}
+            error={errors.defaultStatusId}
           />
         </Section>
         <Section
@@ -120,7 +132,7 @@ export function StageNewPage() {
                   : (barError(create.error) ?? errors.fields)
               }
               submitLabel="Создать этап"
-              message="Этап появится в библиотеке — его можно будет добавить в шаблоны"
+              message="Этап появится в библиотеке — его можно будет добавить в схемы"
               icon={Plus}
               onReset={() => navigate('/stages')}
             />
@@ -180,34 +192,31 @@ function InfoSection({ stage }: { stage: Stage }) {
 }
 
 function ExecutorSection({ stage }: { stage: Stage }) {
-  const saved: ExecutorValue = {
-    executor: stage.executor,
-    executorRoleId: stage.executorRole?.id ?? null,
-  };
-  const [executor, setExecutor] = useState(saved);
+  const saved = executorsValue(stage.executors);
+  const [executors, setExecutors] = useState(saved);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const update = useUpdateStage(stage.id);
-  const dirty =
-    executor.executor !== saved.executor || executor.executorRoleId !== saved.executorRoleId;
+  const dirty = !sameExecutors(executors, saved);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (update.isPending) return;
-    update.mutate(executor, {
-      onSuccess: (updated) => {
-        setExecutor({
-          executor: updated.executor,
-          executorRoleId: updated.executorRole?.id ?? null,
-        });
-        setSavedAt(Date.now());
+    update.mutate(
+      { executors },
+      {
+        onSuccess: (updated) => {
+          setExecutors(executorsValue(updated.executors));
+          setSavedAt(Date.now());
+        },
       },
-    });
+    );
   };
 
   return (
     <form onSubmit={submit} noValidate>
       <Section
-        title="Исполнитель"
+        title="Исполнители"
+        description={EXECUTORS_DESCRIPTION}
         aside={<SaveStatus savedAt={savedAt} pending={update.isPending} />}
         bar={
           <SaveBar
@@ -217,16 +226,63 @@ function ExecutorSection({ stage }: { stage: Stage }) {
             icon={Save}
             onReset={() => {
               update.reset();
-              setExecutor(saved);
+              setExecutors(saved);
             }}
           />
         }
       >
         <ExecutorPicker
-          name={`executor-${stage.id}`}
-          value={executor}
-          onChange={setExecutor}
-          error={formErrors(update.error).executorRoleId}
+          value={executors}
+          onChange={setExecutors}
+          error={formErrors(update.error).executors}
+        />
+      </Section>
+    </form>
+  );
+}
+
+function StatusSection({ stage }: { stage: Stage }) {
+  const saved = stage.defaultStatus?.id ?? null;
+  const [statusId, setStatusId] = useState(saved);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const update = useUpdateStage(stage.id);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (update.isPending) return;
+    update.mutate(
+      { defaultStatusId: statusId },
+      {
+        onSuccess: (updated) => {
+          setStatusId(updated.defaultStatus?.id ?? null);
+          setSavedAt(Date.now());
+        },
+      },
+    );
+  };
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <Section
+        title="Статус"
+        aside={<SaveStatus savedAt={savedAt} pending={update.isPending} />}
+        bar={
+          <SaveBar
+            open={statusId !== saved}
+            error={barError(update.error)}
+            submitLabel="Сохранить"
+            icon={Save}
+            onReset={() => {
+              update.reset();
+              setStatusId(saved);
+            }}
+          />
+        }
+      >
+        <DefaultStatusPicker
+          value={statusId}
+          onChange={setStatusId}
+          error={formErrors(update.error).defaultStatusId}
         />
       </Section>
     </form>
@@ -300,7 +356,7 @@ function UsageSection({ stage }: { stage: Stage }) {
     >
       <div className="flex flex-col gap-2 text-sm">
         {stage.templates.length === 0 ? (
-          <p className="text-[13px] text-subtle">Ни в одном шаблоне.</p>
+          <p className="text-[13px] text-subtle">Ни в одной схеме.</p>
         ) : (
           <ul className="flex flex-wrap gap-1.5">
             {stage.templates.map((template) => (
@@ -339,7 +395,7 @@ function StageArchive({ stage }: { stage: Stage }) {
       archived={stage.archived}
       archiveBlocked={
         activeTemplates.length > 0
-          ? `Этап входит в шаблоны: ${activeTemplates.map((t) => `«${t.name}»`).join(', ')}. Чтобы отправить его в архив, сначала уберите его оттуда.`
+          ? `Этап входит в схемы: ${activeTemplates.map((t) => `«${t.name}»`).join(', ')}. Чтобы отправить его в архив, сначала уберите его оттуда.`
           : null
       }
       deleteBlocked={
@@ -379,6 +435,7 @@ export function StagePage() {
           <fieldset disabled={stage.archived} className="flex min-w-0 flex-col gap-8">
             <InfoSection stage={stage} />
             <ExecutorSection stage={stage} />
+            <StatusSection stage={stage} />
             <FieldsSection stage={stage} />
           </fieldset>
           <UsageSection stage={stage} />

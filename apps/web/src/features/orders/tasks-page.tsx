@@ -2,7 +2,7 @@ import { useOrders } from '../../api/orders.ts';
 import { Page } from '../../components/page.tsx';
 import { OrdersTable } from './orders-table.tsx';
 
-/** Заказы, в которых сейчас открыт этап вошедшего сотрудника. */
+/** Заказы, в которых подзаказ сейчас на этапе вошедшего сотрудника. */
 export function TasksPage() {
   const query = useOrders({ view: 'active', tasks: 'true' });
   return (

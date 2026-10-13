@@ -23,8 +23,9 @@ const field = (type: StageField['type'], label: string, required: boolean, extra
   ({ id: randomUUID(), type, label, required, hint: '', ...extra }) as StageField;
 
 /**
- * Офис для тестов заказов: менеджер ведёт заказ, бухгалтер выставляет счёт, склад отгружает.
- * Шаблон: «Приём» (ответственный) → «Счёт» (Бухгалтер) → «Отгрузка» (Склад).
+ * Офис для тестов заказов: менеджер ведёт заказ, бухгалтер выставляет счёт, закупщик (назначен
+ * этапу лично, без роли) заказывает у поставщика, склад отгружает. Схема с развилкой:
+ * Приём → Счёт → (Закупка → Отгрузка | Отгрузка) → архив.
  */
 export async function setupOffice() {
   const t: TestApp = await createTestApp();
@@ -41,12 +42,23 @@ export async function setupOffice() {
   await addUser(t, { login: 'manager', roles: ['Менеджер'] });
   await addUser(t, { login: 'buh', roles: ['Бухгалтер'] });
   await addUser(t, { login: 'sklad', roles: ['Склад без обзора'] });
+  const zakupId = await addUser(t, { login: 'zakup', roles: [] });
   await addUser(t, { login: 'stranger', roles: [] });
+
+  const waiting = (
+    await t.app.inject({
+      method: 'POST',
+      url: '/api/statuses',
+      headers: admin,
+      payload: { name: 'Ждём оплату', color: 'yellow' },
+    })
+  ).json();
 
   const fields = {
     items: field('textarea', 'Позиции', true),
     invoice: field('text', 'Номер счёта', true),
     invoiceFile: field('file', 'Счёт', true, { multiple: false }),
+    supplier: field('text', 'Поставщик', false),
     shipped: field('checkbox', 'Отгружено', true),
   };
   const priem = (await createStage(t, admin, { name: 'Приём', fields: [fields.items] })).json();
@@ -55,7 +67,11 @@ export async function setupOffice() {
       name: 'Счёт',
       roleName: 'Бухгалтер',
       fields: [fields.invoice, fields.invoiceFile],
+      defaultStatusId: waiting.id,
     })
+  ).json();
+  const zakupka = (
+    await createStage(t, admin, { name: 'Закупка', userIds: [zakupId], fields: [fields.supplier] })
   ).json();
   const otgruzka = (
     await createStage(t, admin, {
@@ -65,30 +81,62 @@ export async function setupOffice() {
     })
   ).json();
   const template = (
-    await createTemplate(t, admin, 'Тестовый заказ', [priem.id, schet.id, otgruzka.id])
+    await createTemplate(t, admin, 'Тестовый заказ', [
+      { stageId: priem.id, next: [schet.id], toArchive: false },
+      { stageId: schet.id, next: [zakupka.id, otgruzka.id], toArchive: false },
+      { stageId: zakupka.id, next: [otgruzka.id], toArchive: false },
+      { stageId: otgruzka.id, next: [], toArchive: true },
+    ])
   ).json();
 
   const as = {
     admin,
     manager: await loginAs(t, 'manager'),
     buh: await loginAs(t, 'buh'),
+    zakup: await loginAs(t, 'zakup'),
     sklad: await loginAs(t, 'sklad'),
     stranger: await loginAs(t, 'stranger'),
   };
-  return { t, as, fields, template, stageIds: { priem: priem.id, schet: schet.id } };
+  return {
+    t,
+    as,
+    fields,
+    template,
+    statuses: { waiting },
+    stageIds: { priem: priem.id, schet: schet.id, zakupka: zakupka.id, otgruzka: otgruzka.id },
+  };
 }
 
+/** Черновик заказа через API. */
 export async function createOrder(
   t: TestApp,
   headers: Record<string, string>,
   templateId: number,
-  customer = 'ООО «Ромашка»',
+  input: { number?: string; customer?: string } = {},
 ) {
   return t.app.inject({
     method: 'POST',
     url: '/api/orders',
     headers,
-    payload: { templateId, customer },
+    payload: {
+      templateId,
+      number: input.number ?? '33201',
+      customer: input.customer ?? 'ООО «Ромашка»',
+    },
+  });
+}
+
+/** Запуск черновика. */
+export async function startOrder(
+  t: TestApp,
+  headers: Record<string, string>,
+  order: { id: number; version: number },
+) {
+  return t.app.inject({
+    method: 'POST',
+    url: `/api/orders/${order.id}/start`,
+    headers,
+    payload: { version: order.version },
   });
 }
 

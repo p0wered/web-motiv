@@ -1,12 +1,17 @@
 import {
   cancelOrderRequestSchema,
-  completeStageRequestSchema,
   createOrderRequestSchema,
+  createSubOrderRequestSchema,
   FILE_SIZE_LIMIT,
+  forwardRequestSchema,
   idParamsSchema,
-  orderStageParamsSchema,
   ordersQuerySchema,
+  orderVersionRequestSchema,
+  returnRequestSchema,
   saveStageRequestSchema,
+  setStatusRequestSchema,
+  subOrderStageParamsSchema,
+  subOrderVersionRequestSchema,
   updateOrderRequestSchema,
 } from '@webmotiv/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -33,6 +38,8 @@ const uploadParamsSchema = z.strictObject({
   fieldId: z.uuid(),
 });
 const downloadQuerySchema = z.strictObject({ inline: z.enum(['1']).optional() });
+/** Версия в строке запроса: у DELETE тела нет. */
+const versionQuerySchema = z.strictObject({ version: z.coerce.number().int().nonnegative() });
 
 /** Имя файла в заголовке: ASCII-заглушка для старых клиентов и точное имя в UTF-8. */
 export function contentDisposition(kind: 'inline' | 'attachment', name: string): string {
@@ -50,7 +57,7 @@ export function registerOrdersRoutes(
   orders: OrdersService,
   files: FilesService,
 ): void {
-  // Видимость проверяется внутри: без права «видеть все» — только свои заказы.
+  // Видимость и исполнитель этапа проверяются внутри: маршрут открыт любому вошедшему.
   const anyone = { config: { access: 'authenticated' as const } };
 
   api.get('/orders', anyone, async (request) =>
@@ -76,42 +83,89 @@ export function registerOrdersRoutes(
     return orders.update(id, parseInput(updateOrderRequestSchema, request.body), viewerOf(request));
   });
 
+  // Черновик запускает и удаляет только автор — других черновик не видит.
+  api.post('/orders/:id/start', anyone, async (request) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    const { version } = parseInput(orderVersionRequestSchema, request.body);
+    return orders.start(id, version, viewerOf(request));
+  });
+
+  api.delete('/orders/:id', anyone, async (request, reply) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    const { version } = parseParams(versionQuerySchema, request.query);
+    orders.deleteDraft(id, version, viewerOf(request));
+    return reply.code(204).send();
+  });
+
   api.post('/orders/:id/cancel', { config: { access: 'orders.manage' } }, async (request) => {
     const { id } = parseParams(idParamsSchema, request.params);
     return orders.cancel(id, parseInput(cancelOrderRequestSchema, request.body), viewerOf(request));
   });
 
-  api.put('/orders/:id/stages/:stageId', anyone, async (request) => {
-    const { id, stageId } = parseParams(orderStageParamsSchema, request.params);
+  api.post('/orders/:id/sub-orders', anyone, async (request, reply) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    const body = parseInput(createSubOrderRequestSchema, request.body);
+    return reply.code(201).send(orders.createSubOrder(id, body, viewerOf(request)));
+  });
+
+  api.put('/sub-orders/:id/stages/:stageId', anyone, async (request) => {
+    const { id, stageId } = parseParams(subOrderStageParamsSchema, request.params);
     const body = parseInput(saveStageRequestSchema, request.body);
     return orders.saveStage(id, stageId, body, viewerOf(request));
   });
 
-  api.post('/orders/:id/stages/:stageId/complete', anyone, async (request) => {
-    const { id, stageId } = parseParams(orderStageParamsSchema, request.params);
-    const { version } = parseInput(completeStageRequestSchema, request.body);
-    return orders.completeStage(id, stageId, version, viewerOf(request));
+  api.post('/sub-orders/:id/forward', anyone, async (request) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    return orders.forward(id, parseInput(forwardRequestSchema, request.body), viewerOf(request));
   });
 
-  api.post('/orders/:id/stages/:stageId/fields/:fieldId/files', anyone, async (request, reply) => {
-    const { id, stageId, fieldId } = parseParams(uploadParamsSchema, request.params);
-    if (!request.isMultipart()) throw new HttpError(415, 'Ожидается файл.');
-    const data = await request.file({ limits: { fileSize: FILE_SIZE_LIMIT, files: 1 } });
-    if (!data) throw new HttpError(422, 'Файл не выбран.');
-    const viewer = viewerOf(request);
-    await files.upload(
-      {
-        orderId: id,
-        stageId,
-        fieldId,
-        fileName: data.filename,
-        stream: data.file,
-        truncated: () => data.file.truncated,
-      },
-      viewer,
-    );
-    return reply.code(201).send(orders.get(id, viewer));
+  api.post('/sub-orders/:id/return', anyone, async (request) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    return orders.returnBack(id, parseInput(returnRequestSchema, request.body), viewerOf(request));
   });
+
+  api.post(
+    '/sub-orders/:id/unarchive',
+    { config: { access: 'orders.unarchive' } },
+    async (request) => {
+      const { id } = parseParams(idParamsSchema, request.params);
+      const { version } = parseInput(subOrderVersionRequestSchema, request.body);
+      return orders.unarchive(id, version, viewerOf(request));
+    },
+  );
+
+  api.put('/sub-orders/:id/status', anyone, async (request) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    return orders.setStatus(
+      id,
+      parseInput(setStatusRequestSchema, request.body),
+      viewerOf(request),
+    );
+  });
+
+  api.post(
+    '/sub-orders/:id/stages/:stageId/fields/:fieldId/files',
+    anyone,
+    async (request, reply) => {
+      const { id, stageId, fieldId } = parseParams(uploadParamsSchema, request.params);
+      if (!request.isMultipart()) throw new HttpError(415, 'Ожидается файл.');
+      const data = await request.file({ limits: { fileSize: FILE_SIZE_LIMIT, files: 1 } });
+      if (!data) throw new HttpError(422, 'Файл не выбран.');
+      const viewer = viewerOf(request);
+      const orderId = await files.upload(
+        {
+          subOrderId: id,
+          stageId,
+          fieldId,
+          fileName: data.filename,
+          stream: data.file,
+          truncated: () => data.file.truncated,
+        },
+        viewer,
+      );
+      return reply.code(201).send(orders.get(orderId, viewer));
+    },
+  );
 
   api.delete('/files/:fileId', anyone, async (request) => {
     const { fileId } = parseParams(fileParamsSchema, request.params);

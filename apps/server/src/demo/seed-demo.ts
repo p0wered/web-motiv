@@ -1,4 +1,5 @@
-// Демо-данные для показа офису (PLAN.md §9): сотрудники, два шаблона и заказы на разных этапах.
+// Демо-данные для показа офису (PLAN.md §9): сотрудники, статусы, две схемы и заказы на разных
+// этапах — с развилкой, возвратом, выделением, хвостом и отменой.
 // Всё создаётся через сервисы приложения — с теми же проверками и записями в журнал, что и из
 // интерфейса; затем время событий «разносится» по последним неделям, чтобы история выглядела живой.
 import { randomUUID } from 'node:crypto';
@@ -11,6 +12,7 @@ import {
   passwordProblem,
   type StageField,
   type StageValues,
+  type StatusColor,
 } from '@webmotiv/shared';
 import type { PasswordHasher } from '../auth/passwords.ts';
 import { loadAccess } from '../auth/session-store.ts';
@@ -23,6 +25,7 @@ import { FilesService } from '../orders/files-service.ts';
 import { OrdersService, type Viewer } from '../orders/orders-service.ts';
 import type { DataPaths } from '../paths.ts';
 import { StagesService } from '../stages/stages-service.ts';
+import { StatusesService } from '../statuses/statuses-service.ts';
 import { TemplatesService } from '../templates/templates-service.ts';
 import { type Actor, findUserByLogin } from '../users/users-service.ts';
 
@@ -38,6 +41,7 @@ export const DEMO_ROLES: { name: string; permissions: readonly Permission[] }[] 
       'orders.create',
       'orders.view_all',
       'orders.manage',
+      'orders.unarchive',
       'templates.manage',
       'audit.view',
     ],
@@ -121,74 +125,108 @@ const F = {
   upd: field('file', 'УПД', true, { multiple: false }),
 };
 
+// ---- Статусы ----
+
+const STATUSES = {
+  awaitingPayment: { name: 'Ждём оплату', color: 'yellow' },
+  awaitingSupply: { name: 'Ждём поставку', color: 'purple' },
+  readyToShip: { name: 'Готов к отгрузке', color: 'teal' },
+  urgent: { name: 'Срочно', color: 'red' },
+  clarifying: { name: 'Уточняем', color: 'orange' },
+} as const satisfies Record<string, { name: string; color: StatusColor }>;
+
+type StatusKey = keyof typeof STATUSES;
+
+// ---- Этапы и схемы ----
+
 type StageKey = 'intake' | 'invoice' | 'payment' | 'purchase' | 'arrival' | 'shipment' | 'closing';
+
+/** Кто работает на этапе: ответственный по заказу, роль или конкретный демо-сотрудник. */
+type DemoExecutor = { responsible: true } | { role: string } | { user: 'buh' };
 
 const STAGES: Record<
   StageKey,
-  { name: string; description: string; role: string | null; fields: StageField[] }
+  {
+    name: string;
+    description: string;
+    executor: DemoExecutor;
+    status: StatusKey | null;
+    fields: StageField[];
+  }
 > = {
   intake: {
     name: 'Приём заказа',
     description: 'Что и кому нужно: позиции, контакт, заявка покупателя.',
-    role: null,
+    executor: { responsible: true },
+    status: null,
     fields: [F.contact, F.items, F.request],
   },
   invoice: {
     name: 'Счёт',
     description: 'Выставить счёт по перечню позиций.',
-    role: 'Бухгалтер',
+    executor: { role: 'Бухгалтер' },
+    status: 'awaitingPayment',
     fields: [F.invoiceNumber, F.amount, F.invoice],
   },
   payment: {
     name: 'Оплата',
     description: 'Отметить, когда деньги пришли на счёт.',
-    role: 'Бухгалтер',
+    // Этап назначен сотруднику лично, а не роли.
+    executor: { user: 'buh' },
+    status: null,
     fields: [F.paidOn, F.payment],
   },
   purchase: {
     name: 'Закупка у поставщика',
     description: 'Заказать недостающие позиции у поставщика.',
-    role: 'Закупщик',
+    executor: { role: 'Закупщик' },
+    status: 'awaitingSupply',
     fields: [F.supplier, F.expectedOn, F.supplierOrder],
   },
   arrival: {
     name: 'Поступление на склад',
     description: 'Принять товар от поставщика и сверить с заказом.',
-    role: 'Склад',
+    executor: { role: 'Склад' },
+    status: null,
     fields: [F.arrivedOn, F.allArrived],
   },
   shipment: {
     name: 'Отгрузка',
     description: 'Собрать и отправить заказ покупателю.',
-    role: 'Склад',
+    executor: { role: 'Склад' },
+    status: 'readyToShip',
     fields: [F.shipping, F.track, F.upd],
   },
   closing: {
     name: 'Закрытие',
     description: 'Убедиться, что покупатель получил заказ, и закрыть его.',
-    role: null,
+    executor: { responsible: true },
+    status: null,
     fields: [],
   },
 };
 
-const TEMPLATES = {
+/** Схема: этапы по порядку и переходы; не указан — на следующий, у последнего — в архив. */
+const TEMPLATES: Record<
+  'supply' | 'stock',
+  {
+    name: string;
+    description: string;
+    stages: StageKey[];
+    next?: Partial<Record<StageKey, StageKey[]>>;
+  }
+> = {
   supply: {
     name: 'Заказ под поставку',
-    description: 'Позиций нет на складе: счёт, оплата, закупка у поставщика, отгрузка.',
-    stages: [
-      'intake',
-      'invoice',
-      'payment',
-      'purchase',
-      'arrival',
-      'shipment',
-      'closing',
-    ] as StageKey[],
+    description:
+      'Счёт, оплата, закупка у поставщика и отгрузка. Если всё есть на складе — после оплаты сразу отгрузка.',
+    stages: ['intake', 'invoice', 'payment', 'purchase', 'arrival', 'shipment', 'closing'],
+    next: { payment: ['purchase', 'shipment'] },
   },
   stock: {
     name: 'Заказ со склада',
     description: 'Всё есть на складе: счёт, оплата и сразу отгрузка.',
-    stages: ['intake', 'invoice', 'payment', 'shipment', 'closing'] as StageKey[],
+    stages: ['intake', 'invoice', 'payment', 'shipment', 'closing'],
   },
 };
 
@@ -203,7 +241,26 @@ const ITEMS = [
   'Микросхема MAX485 — 150 шт\nTVS-диод SMBJ6.5CA — 300 шт',
 ];
 
+/**
+ * Шаг пути подзаказа: этап — заполнить текущий и перейти на него; `archive` — заполнить и
+ * отправить в архив; `{ back }` — исполнитель текущего этапа возвращает с этой причиной.
+ */
+type Step = StageKey | 'archive' | { back: string };
+
+interface DemoSubOrder {
+  kind: 'split' | 'tail';
+  letter?: string;
+  /** От какого подзаказа: основной или выделение с этой буквой. */
+  parent: 'main' | string;
+  /** Создаётся после стольких шагов основного подзаказа. */
+  after: number;
+  /** Первый — этап, с которого подзаказ начинает. */
+  path: [StageKey, ...Step[]];
+  partial?: boolean;
+}
+
 interface DemoOrder {
+  number: string;
   template: keyof typeof TEMPLATES;
   responsible: 'manager' | 'manager2';
   customer: string;
@@ -211,100 +268,156 @@ interface DemoOrder {
   comment?: string;
   /** Когда заказ создан — дней назад. */
   daysAgo: number;
-  /** Сколько этапов уже выполнено. */
-  done: number;
-  /** Текущий этап частично заполнен (черновик). */
+  /** Остаётся черновиком. */
   draft?: boolean;
+  /** Путь основного подзаказа после запуска; последний этап — текущий. */
+  path: Step[];
+  /** Текущий этап частично заполнен (черновик этапа). */
+  partial?: boolean;
   /** Отменён руководителем с этой причиной. */
   cancel?: string;
+  /** Статус, который ответственный поставил вручную. */
+  status?: StatusKey;
+  subOrders?: DemoSubOrder[];
 }
+
+const FULL: Step[] = [
+  'invoice',
+  'payment',
+  'purchase',
+  'arrival',
+  'shipment',
+  'closing',
+  'archive',
+];
 
 const ORDERS: DemoOrder[] = [
   {
+    number: '33180',
     template: 'supply',
     responsible: 'manager',
     customer: 'ООО «Альфа-Прибор»',
     contact: 'Николаев Сергей, +7 812 000-00-00',
     daysAgo: 24,
-    done: 7,
+    path: FULL,
   },
   {
+    number: '33183',
     template: 'stock',
     responsible: 'manager2',
     customer: 'АО «Северный завод»',
     contact: 'snab@example.ru',
     daysAgo: 19,
-    done: 5,
+    path: ['invoice', 'payment', 'shipment', 'closing', 'archive'],
   },
   {
+    number: '33185',
     template: 'stock',
     responsible: 'manager',
     customer: 'ООО «Квант»',
     contact: 'Иван, +7 900 000-00-01',
     daysAgo: 15,
-    done: 2,
+    path: ['invoice', 'payment'],
     cancel: 'Покупатель нашёл позиции дешевле, счёт не оплачен.',
   },
   {
+    number: '33188',
     template: 'supply',
     responsible: 'manager',
     customer: 'ООО «Техносвязь»',
     contact: 'Громова Ирина, отдел закупок',
-    comment: 'Отгрузка частями не нужна — только всё сразу.',
+    comment: 'Часть позиций отгружаем от ООО «Радиодеталь-Юг» — у покупателя договор с ними.',
     daysAgo: 13,
-    done: 5,
+    path: ['invoice', 'payment', 'purchase', 'arrival', 'shipment'],
+    subOrders: [
+      {
+        kind: 'split',
+        letter: 'R',
+        parent: 'main',
+        after: 1,
+        path: ['invoice', 'payment', 'shipment'],
+      },
+      { kind: 'tail', parent: 'main', after: 5, path: ['purchase'], partial: true },
+    ],
   },
   {
+    number: '33190',
     template: 'supply',
     responsible: 'manager2',
     customer: 'ИП Орлов А. В.',
     contact: '+7 921 000-00-02',
     daysAgo: 10,
-    done: 4,
+    path: [
+      'invoice',
+      'payment',
+      'purchase',
+      'arrival',
+      { back: 'Пришли реле с другой маркировкой — нужна замена у поставщика.' },
+      'arrival',
+    ],
   },
   {
+    number: '33192',
     template: 'supply',
     responsible: 'manager',
     customer: 'ООО «Вектор-Электроника»',
     contact: 'zakupki@example.ru',
     daysAgo: 8,
-    done: 3,
-    draft: true,
+    path: ['invoice', 'payment', 'purchase'],
+    partial: true,
+    status: 'urgent',
   },
   {
-    template: 'stock',
+    number: '33194',
+    template: 'supply',
     responsible: 'manager',
     customer: 'НИИ «Импульс»',
     contact: 'Лаборатория № 3, Ефимов П. Л.',
+    comment: 'Всё есть на складе — закупка не нужна.',
     daysAgo: 6,
-    done: 2,
+    path: ['invoice', 'payment', 'shipment'],
   },
   {
+    number: '33195',
     template: 'supply',
     responsible: 'manager2',
     customer: 'ООО «Сигнал Плюс»',
     contact: 'Тарасова Мария',
     daysAgo: 4,
-    done: 1,
+    path: ['invoice'],
   },
   {
+    number: '33197',
     template: 'stock',
     responsible: 'manager2',
     customer: 'ООО «Медтехника»',
     contact: '+7 495 000-00-03',
     comment: 'Срочно: покупатель ждёт к пятнице.',
     daysAgo: 2,
-    done: 1,
-    draft: true,
+    path: ['invoice'],
+    partial: true,
+    status: 'urgent',
   },
   {
+    number: '33199',
     template: 'supply',
     responsible: 'manager',
     customer: 'ООО «Робот-Лаб»',
     contact: 'Дьяченко Олег',
     daysAgo: 0,
-    done: 0,
+    path: [],
+    partial: true,
+    status: 'clarifying',
+  },
+  {
+    number: '33200',
+    template: 'stock',
+    responsible: 'manager',
+    customer: 'ООО «Новый Контакт»',
+    contact: '',
+    daysAgo: 0,
     draft: true,
+    path: [],
   },
 ];
 
@@ -317,10 +430,13 @@ const STEP_HOURS = [1.5, 20, 3, 26, 2, 44, 5, 22, 1];
 const TIMESTAMPS: Record<string, string[]> = {
   users: ['created_at'],
   roles: ['created_at', 'updated_at'],
+  statuses: ['created_at', 'updated_at'],
   stages: ['created_at', 'updated_at'],
   templates: ['created_at', 'updated_at'],
-  orders: ['created_at', 'updated_at', 'completed_at'],
-  order_stages: ['updated_at', 'completed_at'],
+  orders: ['created_at', 'updated_at'],
+  sub_orders: ['created_at', 'updated_at'],
+  sub_order_stages: ['updated_at'],
+  sub_order_moves: ['at'],
   files: ['uploaded_at'],
   events: ['at'],
 };
@@ -463,13 +579,29 @@ export async function seedDemo(
   };
   const adminActor: Actor = { id: ids.admin, ip: null, permissions: 'all' };
 
-  // Этапы и шаблоны — администратор, за 4 недели до сегодня.
+  // Статусы, этапы и схемы — администратор, за 4 недели до сегодня.
+  const statusesService = new StatusesService(db);
   const stagesService = new StagesService(db);
   const templatesService = new TemplatesService(db);
-  const stageIds = {} as Record<StageKey, number>;
   let clock = workMorning(now, 28, 60);
+  const existingStatuses = statusesService.list();
+  const statusIds = {} as Record<StatusKey, number>;
+  for (const [key, status] of Object.entries(STATUSES) as [
+    StatusKey,
+    (typeof STATUSES)[StatusKey],
+  ][]) {
+    clock += 0.1 * HOUR;
+    statusIds[key] =
+      existingStatuses.find((item) => item.name === status.name)?.id ??
+      (await at(db, new Date(clock), () => statusesService.create(status, adminActor))).id;
+  }
+  const stageIds = {} as Record<StageKey, number>;
   for (const [key, stage] of Object.entries(STAGES) as [StageKey, (typeof STAGES)[StageKey]][]) {
-    const executorRoleId = stage.role === null ? null : (roleIds.get(stage.role) ?? null);
+    const executor = stage.executor;
+    const roleId = 'role' in executor ? roleIds.get(executor.role) : undefined;
+    if ('role' in executor && roleId === undefined) {
+      throw new SeedError(`Нет роли «${executor.role}».`);
+    }
     clock += 0.2 * HOUR;
     stageIds[key] = (
       await at(db, new Date(clock), () =>
@@ -477,8 +609,12 @@ export async function seedDemo(
           {
             name: stage.name,
             description: stage.description,
-            executor: executorRoleId === null ? 'responsible' : 'role',
-            executorRoleId,
+            executors: {
+              responsible: 'responsible' in executor,
+              roleIds: roleId === undefined ? [] : [roleId],
+              userIds: 'user' in executor ? [ids[executor.user]] : [],
+            },
+            defaultStatusId: stage.status === null ? null : statusIds[stage.status],
             fields: stage.fields,
           },
           adminActor,
@@ -498,7 +634,15 @@ export async function seedDemo(
           {
             name: template.name,
             description: template.description,
-            stageIds: template.stages.map((stage) => stageIds[stage]),
+            stages: template.stages.map((stage, index) => {
+              const following = template.stages[index + 1];
+              const next = template.next?.[stage] ?? (following ? [following] : []);
+              return {
+                stageId: stageIds[stage],
+                next: next.map((item) => stageIds[item]),
+                toArchive: following === undefined,
+              };
+            }),
           },
           adminActor,
         ),
@@ -508,110 +652,188 @@ export async function seedDemo(
 
   // Заказы: шаги всех заказов — в общем порядке времени, чтобы журнал шёл по порядку.
   const ordersService = new OrdersService(db);
-  const filesService = new FilesService(db, paths);
+  const filesService = new FilesService(db, paths, ordersService);
   const schedule: { when: number; run: () => Promise<unknown> }[] = [];
+  const latest = now.getTime() - 60_000;
+
   for (const [index, demo] of ORDERS.entries()) {
     const responsible = viewer(demo.responsible);
-    const template = TEMPLATES[demo.template];
     // Шаги — в рабочее время, но не позже, чем «только что».
-    const latest = now.getTime() - 60_000;
     let time = Math.min(workMorning(now, demo.daysAgo, 20 + ((index * 97) % 300)), latest);
     let step = 0;
-    const next = () => {
+    const later = () => {
       time += (STEP_HOURS[(index + step++) % STEP_HOURS.length] ?? 1) * HOUR;
       time = Math.min(workTime(time), latest);
       return time;
     };
-    // id заказа и этапов появятся при создании; версия — перед каждым изменением.
-    let order: Order | null = null;
-    const current = (as: Viewer) => {
-      if (!order) throw new SeedError('Заказ ещё не создан.');
-      return ordersService.get(order.id, as);
+    const soon = (minutes: number) => {
+      time = Math.min(workTime(time + minutes * 60_000), latest);
+      return time;
+    };
+    const plan = (when: number, run: () => Promise<unknown> | unknown) =>
+      schedule.push({ when, run: async () => run() });
+
+    // id заказа появится при создании; версии берутся свежими перед каждым изменением.
+    let orderId: number | null = null;
+    const fresh = (as: Viewer) => {
+      if (orderId === null) throw new SeedError('Заказ ещё не создан.');
+      return ordersService.get(orderId, as);
+    };
+    const subOf = (order: Order, number: string) => {
+      const sub = order.subOrders.find((item) => item.number === number);
+      if (!sub) throw new SeedError(`Нет подзаказа ${number}.`);
+      return sub;
+    };
+    const stageOf = (order: Order, key: StageKey) => {
+      const stage = order.stages.find((item) => item.name === STAGES[key].name);
+      if (!stage) throw new SeedError(`В схеме нет этапа «${STAGES[key].name}».`);
+      return stage.id;
+    };
+    const executorOf = (key: StageKey): Viewer => {
+      const executor = STAGES[key].executor;
+      if ('responsible' in executor) return responsible;
+      if ('user' in executor) return viewer(executor.user);
+      return viewer(ROLE_USERS[executor.role] ?? 'admin');
     };
 
-    schedule.push({
-      when: time,
-      run: async () => {
-        order = ordersService.create(
-          {
-            templateId: templateIds[demo.template],
-            customer: demo.customer,
-            comment: demo.comment ?? '',
-          },
-          responsible,
-        );
-      },
+    /** Заполнить этап подзаказа; черновик этапа — половина полей и без файлов. */
+    const fill = (number: string, key: StageKey, partial: boolean) => {
+      const by = executorOf(key);
+      const when = later();
+      const { values, files } = stageData(key, index, demo, new Date(when));
+      plan(when, async () => {
+        const saved = partial ? firstHalf(values) : values;
+        const order = fresh(by);
+        const sub = subOf(order, number);
+        const stageId = stageOf(order, key);
+        if (Object.keys(saved).length > 0) {
+          ordersService.saveStage(sub.id, stageId, { version: sub.version, values: saved }, by);
+        }
+        for (const file of partial ? [] : files) {
+          await filesService.upload(
+            {
+              subOrderId: sub.id,
+              stageId,
+              fieldId: file.fieldId,
+              fileName: file.name,
+              stream: createReadStream(path.join(DEMO_FILES_DIR, file.source)),
+              truncated: () => false,
+            },
+            by,
+          );
+        }
+      });
+    };
+
+    /** Путь подзаказа по шагам; стопка этапов — чтобы знать, куда вернёт «Вернуть». */
+    const walker = (number: string, from: StageKey) => {
+      const stack: StageKey[] = [from];
+      // После возврата этап уже заполнен — второй раз его не заполняют, только «Готово».
+      const filled = new Set<StageKey>();
+      return {
+        step(item: Step) {
+          const current = stack.at(-1);
+          if (!current) throw new SeedError(`Подзаказ ${number} уже в архиве.`);
+          const by = executorOf(current);
+          if (typeof item === 'object') {
+            const comment = item.back;
+            plan(later(), () => {
+              const sub = subOf(fresh(by), number);
+              ordersService.returnBack(sub.id, { version: sub.version, comment }, by);
+            });
+            stack.pop();
+            return;
+          }
+          const revisit = filled.has(current);
+          if (!revisit) fill(number, current, false);
+          filled.add(current);
+          plan(revisit ? later() : soon(15), () => {
+            const order = fresh(by);
+            const sub = subOf(order, number);
+            const toStageId = item === 'archive' ? null : stageOf(order, item);
+            ordersService.forward(sub.id, { version: sub.version, toStageId }, by);
+          });
+          if (item === 'archive') stack.length = 0;
+          else stack.push(item);
+        },
+        finish(partial: boolean) {
+          const current = stack.at(-1);
+          if (partial && current) fill(number, current, true);
+        },
+      };
+    };
+
+    plan(time, () => {
+      orderId = ordersService.create(
+        {
+          templateId: templateIds[demo.template],
+          number: demo.number,
+          customer: demo.customer,
+          comment: demo.comment ?? '',
+        },
+        responsible,
+      ).id;
+    });
+    if (demo.draft) continue;
+    plan(soon(10), () => {
+      const order = fresh(responsible);
+      ordersService.start(order.id, order.version, responsible);
     });
 
-    const fill = Math.min(demo.done + (demo.draft ? 1 : 0), template.stages.length);
-    for (let position = 0; position < fill; position++) {
-      const key = template.stages[position];
-      if (!key) break;
-      const executor = STAGES[key].role === null ? responsible : viewer(executorOf(key));
-      const isDraft = position >= demo.done;
-      const when = next();
-      const { values, files } = stageData(key, index, demo, new Date(when));
-      const stageId = (as: Viewer) => {
-        const stage = current(as).stages[position];
-        if (!stage) throw new SeedError(`Нет этапа ${position + 1}.`);
-        return stage.id;
-      };
-
-      schedule.push({
-        when,
-        run: async () => {
-          const saved = isDraft ? firstHalf(values) : values;
-          const fresh = current(executor);
-          if (Object.keys(saved).length > 0) {
-            ordersService.saveStage(
-              fresh.id,
-              stageId(executor),
-              { version: fresh.version, values: saved },
-              executor,
-            );
-          }
-          for (const file of isDraft ? [] : files) {
-            await filesService.upload(
-              {
-                orderId: fresh.id,
-                stageId: stageId(executor),
-                fieldId: file.fieldId,
-                fileName: file.name,
-                stream: createReadStream(path.join(DEMO_FILES_DIR, file.source)),
-                truncated: () => false,
-              },
-              executor,
-            );
-          }
-        },
-      });
-      if (!isDraft) {
-        // «Готово» — через четверть часа; следующий шаг заказа отсчитывается от него.
-        time = Math.min(workTime(when + 15 * 60_000), latest);
-        schedule.push({
-          when: time,
-          run: async () => {
-            const fresh = current(executor);
-            ordersService.completeStage(fresh.id, stageId(executor), fresh.version, executor);
-          },
+    // Основной подзаказ — по шагам; выделения и хвосты появляются после нужного шага основного.
+    const main = walker(demo.number, 'intake');
+    const tails = new Map<string, number>();
+    for (let position = 0; position <= demo.path.length; position++) {
+      for (const child of (demo.subOrders ?? []).filter((item) => item.after === position)) {
+        const parentNumber =
+          child.parent === 'main' ? demo.number : `${demo.number}${child.parent}`;
+        const tail = (tails.get(parentNumber) ?? 0) + 1;
+        if (child.kind === 'tail') tails.set(parentNumber, tail);
+        const number =
+          child.kind === 'split'
+            ? `${demo.number}${child.letter ?? ''}`
+            : `${parentNumber}-${String(tail).padStart(2, '0')}`;
+        const [start, ...rest] = child.path;
+        plan(later(), () => {
+          const order = fresh(responsible);
+          ordersService.createSubOrder(
+            order.id,
+            {
+              parentId: subOf(order, parentNumber).id,
+              kind: child.kind,
+              ...(child.letter ? { letter: child.letter } : {}),
+              startStageId: stageOf(order, start),
+            },
+            responsible,
+          );
         });
+        const sub = walker(number, start);
+        for (const item of rest) sub.step(item);
+        sub.finish(child.partial ?? false);
       }
+      const item = demo.path[position];
+      if (item !== undefined) main.step(item);
     }
+    main.finish(demo.partial ?? false);
 
+    if (demo.status) {
+      const statusId = statusIds[demo.status];
+      plan(later(), () => {
+        const sub = subOf(fresh(responsible), demo.number);
+        ordersService.setStatus(sub.id, { version: sub.version, statusId }, responsible);
+      });
+    }
     if (demo.cancel) {
       const reason = demo.cancel;
-      schedule.push({
-        when: next(),
-        run: async () => {
-          const fresh = current(viewer('admin'));
-          ordersService.cancel(fresh.id, { version: fresh.version, reason }, viewer('admin'));
-        },
+      plan(later(), () => {
+        const order = fresh(viewer('admin'));
+        ordersService.cancel(order.id, { version: order.version, reason }, viewer('admin'));
       });
     }
   }
   // sort устойчивая: шаги одного заказа с одинаковым временем не меняются местами.
   schedule.sort((a, b) => a.when - b.when);
-  for (const step of schedule) await at(db, new Date(step.when), step.run);
+  for (const item of schedule) await at(db, new Date(item.when), item.run);
 
   return {
     password,
@@ -620,18 +842,12 @@ export async function seedDemo(
   };
 }
 
-function executorOf(stage: StageKey): UserKey {
-  switch (STAGES[stage].role) {
-    case 'Бухгалтер':
-      return 'buh';
-    case 'Закупщик':
-      return 'zakup';
-    case 'Склад':
-      return 'sklad';
-    default:
-      throw new SeedError(`У этапа «${STAGES[stage].name}» нет роли-исполнителя.`);
-  }
-}
+/** Демо-сотрудник, который работает за роль. */
+const ROLE_USERS: Record<string, UserKey> = {
+  Бухгалтер: 'buh',
+  Закупщик: 'zakup',
+  Склад: 'sklad',
+};
 
 /** Черновик: заполнена только первая половина полей. */
 function firstHalf(values: StageValues): StageValues {

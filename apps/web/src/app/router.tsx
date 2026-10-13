@@ -12,6 +12,7 @@ import { RoleNewPage, RolePage } from '../features/roles/role-page.tsx';
 import { RolesPage } from '../features/roles/roles-page.tsx';
 import { StageNewPage, StagePage } from '../features/stages/stage-page.tsx';
 import { StagesPage } from '../features/stages/stages-page.tsx';
+import { StatusesPage } from '../features/statuses/statuses-page.tsx';
 import { TemplateNewPage, TemplatePage } from '../features/templates/template-page.tsx';
 import { TemplatesPage } from '../features/templates/templates-page.tsx';
 import { UserNewPage } from '../features/users/user-new-page.tsx';
@@ -20,7 +21,7 @@ import { UsersPage } from '../features/users/users-page.tsx';
 import { AppShell } from './app-shell.tsx';
 import { RequirePermission, RequireSession } from './session.tsx';
 
-/** Список, новая запись и карточка — только с правом на этапы и шаблоны. */
+/** Список, новая запись и карточка — только с правом на этапы и схемы. */
 function catalogRoute(path: string, list: ReactNode, create: ReactNode, card: ReactNode) {
   const guard = (element: ReactNode) => (
     <RequirePermission permissions={['templates.manage']}>{element}</RequirePermission>
@@ -58,6 +59,14 @@ export const router = createBrowserRouter([
           { path: '/orders/:id', element: <OrderPage /> },
           ...catalogRoute('/templates', <TemplatesPage />, <TemplateNewPage />, <TemplatePage />),
           ...catalogRoute('/stages', <StagesPage />, <StageNewPage />, <StagePage />),
+          {
+            path: '/statuses',
+            element: (
+              <RequirePermission permissions={['templates.manage']}>
+                <StatusesPage />
+              </RequirePermission>
+            ),
+          },
           { path: '/profile', element: <ProfilePage /> },
           {
             path: '/users',

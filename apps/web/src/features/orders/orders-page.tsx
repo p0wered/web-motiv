@@ -1,7 +1,7 @@
-import type { OrderListView } from '@webmotiv/shared';
+import { ORDER_LIST_VIEWS, type OrderListView } from '@webmotiv/shared';
 import { Plus, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useDirectory, useOrders } from '../../api/orders.ts';
 import { useTemplates } from '../../api/templates.ts';
 import { useCan, useCurrentUser } from '../../app/session.tsx';
@@ -14,10 +14,13 @@ import { OrdersTable } from './orders-table.tsx';
 
 const VIEWS: { value: OrderListView; label: string }[] = [
   { value: 'active', label: 'В работе' },
-  { value: 'completed', label: 'Завершённые' },
-  { value: 'cancelled', label: 'Отменённые' },
+  { value: 'drafts', label: 'Черновики' },
+  { value: 'archive', label: 'Архив' },
   { value: 'all', label: 'Все' },
 ];
+
+const isView = (value: string | null): value is OrderListView =>
+  (ORDER_LIST_VIEWS as readonly (string | null)[]).includes(value);
 
 /** Поиск отправляется, когда сотрудник перестал печатать. */
 function useDebounced(value: string, delay = 300): string {
@@ -36,7 +39,12 @@ export function OrdersPage() {
   const me = useCurrentUser();
   const canCreate = useCan('orders.create');
   const canReadTemplates = useCan('orders.create', 'templates.manage');
-  const [view, setView] = useState<OrderListView>('active');
+  // Вид — в адресе: из черновика «назад» возвращает к черновикам.
+  const [params, setParams] = useSearchParams();
+  const rawView = params.get('view');
+  const view: OrderListView = isView(rawView) ? rawView : 'active';
+  const setView = (next: OrderListView) =>
+    setParams(next === 'active' ? {} : { view: next }, { replace: true });
   const [search, setSearch] = useState('');
   const [templateId, setTemplateId] = useState('');
   const [responsibleId, setResponsibleId] = useState('');
@@ -65,7 +73,7 @@ export function OrdersPage() {
       <div className="flex flex-wrap items-center gap-2">
         <Segmented label="Какие заказы показать" value={view} onChange={setView} segments={VIEWS} />
         <label className="relative flex-[3_1_12rem]">
-          <span className="sr-only">Поиск по номеру и покупателю</span>
+          <span className="sr-only">Поиск по номеру, системному ID и покупателю</span>
           <Search
             aria-hidden
             size={15}
@@ -84,12 +92,12 @@ export function OrdersPage() {
           <div className="relative max-w-52 flex-[1_1_10rem]">
             <Select
               id="orders-template"
-              aria-label="Шаблон"
+              aria-label="Схема"
               value={templateId}
               onChange={setTemplateId}
               className={FILTER_SELECT}
               options={[
-                { value: '', label: 'Все шаблоны' },
+                { value: '', label: 'Все схемы' },
                 ...(templates.data ?? []).map((template) => ({
                   value: String(template.id),
                   label: template.name,
@@ -118,7 +126,12 @@ export function OrdersPage() {
       <OrdersTable
         query={query}
         empty={{
-          title: search || templateId || responsibleId ? 'Ничего не нашлось' : 'Заказов нет',
+          title:
+            search || templateId || responsibleId
+              ? 'Ничего не нашлось'
+              : view === 'drafts'
+                ? 'Черновиков нет'
+                : 'Заказов нет',
         }}
       />
     </Page>

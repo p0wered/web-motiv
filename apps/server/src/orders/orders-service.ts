@@ -1,39 +1,75 @@
-// Заказы (PLAN.md §3.2–3.6): создание со снимком этапов шаблона, видимость, черновик активного
-// этапа, «Готово», отмена. Правки сверяются с version — чужие изменения не перезаписываются.
+// Заказы и подзаказы (REWORK.md §4): черновик, снимок схемы с переходами, движение подзаказов по
+// схеме — вперёд с выбором ветки, возврат, архив и возврат из него, отмена; статусы; видимость.
+// Правки сверяются с version (у шапки заказа — своя, у подзаказа — своя): чужие изменения не
+// перезаписываются.
 import {
   type AuditEvent,
   type cancelOrderRequestSchema,
   type createOrderRequestSchema,
+  type createSubOrderRequestSchema,
+  type forwardRequestSchema,
+  isStageExecutor,
   missingRequiredFields,
+  type MoveKind,
   type Order,
   type OrderFile,
+  type OrderState,
   type OrderSummary,
   type ordersQuerySchema,
   type Permission,
+  previousStage,
+  type returnRequestSchema,
   type saveStageRequestSchema,
+  type setStatusRequestSchema,
   type StageValues,
   stageValueProblem,
+  type SubOrder,
+  TAIL_LIMIT,
+  tailSuffix,
   type updateOrderRequestSchema,
   type UserRef,
 } from '@webmotiv/shared';
-import { and, asc, desc, eq, inArray, like, lt, max, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { z } from 'zod';
 import type { AppDb, Tx } from '../db/db.ts';
 import {
   files,
   orders,
   orderStages,
-  roles,
   stages,
+  subOrderMoves,
+  subOrders,
+  subOrderStages,
   templates,
   templateStages,
   users,
 } from '../db/schema.ts';
 import { queryEvents, recordEvent } from '../events/event-log.ts';
-import { HttpError, notFound } from '../http/errors.ts';
+import { fieldError, HttpError, notFound } from '../http/errors.ts';
+import { executorsMention, executorsView, loadRefs, type Refs } from '../stages/executors.ts';
+import {
+  assertAssignableStatus,
+  cancelledStatusId,
+  statusRefs,
+} from '../statuses/statuses-service.ts';
 
 type OrderRow = typeof orders.$inferSelect;
 type StageRow = typeof orderStages.$inferSelect;
+type SubRow = typeof subOrders.$inferSelect;
+type MoveRow = typeof subOrderMoves.$inferSelect;
 
 /** Кто смотрит или меняет заказ: права и роли — для видимости и исполнителя этапа. */
 export interface Viewer {
@@ -53,50 +89,84 @@ const conflict = () =>
 /** Не видит заказ — тот же ответ, что «нет такого»: не выдаём, что заказ существует. */
 const orderNotFound = () => notFound('Заказ не найден');
 
-const searchTextOf = (number: string, customer: string) =>
-  `${number} ${customer}`.toLocaleLowerCase('ru');
+const sameNumber = (a: string, b: string) =>
+  a.toLocaleLowerCase('ru') === b.toLocaleLowerCase('ru');
 
-export function canViewOrder(viewer: Viewer, order: OrderRow, stageRows: StageRow[]): boolean {
+const subNumber = (order: Pick<OrderRow, 'number'>, sub: Pick<SubRow, 'suffix'>) =>
+  `${order.number}${sub.suffix}`;
+
+/** Сотрудник назван среди исполнителей этапа — сам или через роль. */
+function mentioned(viewer: Viewer, stage: StageRow): boolean {
   return (
-    viewer.permissions.has('orders.view_all') ||
-    order.responsibleId === viewer.id ||
-    stageRows.some(
-      (stage) =>
-        stage.executor === 'role' &&
-        stage.executorRoleId !== null &&
-        viewer.roleIds.includes(stage.executorRoleId),
-    )
+    stage.executors.userIds.includes(viewer.id) ||
+    stage.executors.roleIds.some((roleId) => viewer.roleIds.includes(roleId))
   );
 }
 
-/** Исполнитель этапа: ответственный по заказу или сотрудник с ролью этапа. */
-export function isExecutor(viewer: Viewer, order: OrderRow, stage: StageRow): boolean {
-  return stage.executor === 'responsible'
-    ? order.responsibleId === viewer.id
-    : stage.executorRoleId !== null && viewer.roleIds.includes(stage.executorRoleId);
+export function canViewOrder(viewer: Viewer, order: OrderRow, stageRows: StageRow[]): boolean {
+  if (order.deletedAt !== null) return false;
+  if (order.state === 'draft') return order.createdBy === viewer.id;
+  return (
+    viewer.permissions.has('orders.view_all') ||
+    order.responsibleId === viewer.id ||
+    stageRows.some((stage) => mentioned(viewer, stage))
+  );
 }
 
-export function canEditStage(viewer: Viewer, order: OrderRow, stage: StageRow): boolean {
-  return order.status === 'active' && stage.status === 'active' && isExecutor(viewer, order, stage);
+const isExecutorOf = (viewer: Viewer, order: OrderRow, stage: StageRow | undefined) =>
+  stage !== undefined && isStageExecutor(stage.executors, viewer, order.responsibleId);
+
+/** Может работать на текущем этапе подзаказа: его исполнитель или ответственный по заказу. */
+export function canAct(
+  viewer: Viewer,
+  order: OrderRow,
+  sub: SubRow,
+  stage: StageRow | undefined,
+): boolean {
+  return (
+    sub.state === 'active' &&
+    stage !== undefined &&
+    sub.currentStageId === stage.id &&
+    (order.responsibleId === viewer.id || isExecutorOf(viewer, order, stage))
+  );
 }
 
-/** Почему этап нельзя менять — текст для ответа 403/409. */
-export function assertEditable(viewer: Viewer, order: OrderRow, stage: StageRow): void {
-  if (order.status !== 'active') {
-    throw new HttpError(409, order.status === 'cancelled' ? 'Заказ отменён.' : 'Заказ завершён.');
+/** Почему на этапе подзаказа сейчас нельзя работать — текст для ответа 403/409. */
+export function assertCanAct(viewer: Viewer, order: OrderRow, sub: SubRow, stage: StageRow): void {
+  if (sub.state === 'draft') throw new HttpError(409, 'Заказ — черновик: сначала запустите его.');
+  if (sub.state === 'archived') throw new HttpError(409, 'Подзаказ в архиве.');
+  if (sub.currentStageId !== stage.id) {
+    throw new HttpError(409, 'Подзаказ сейчас на другом этапе.');
   }
-  if (stage.status === 'done') throw new HttpError(409, 'Этап уже завершён.');
-  if (stage.status === 'pending') throw new HttpError(409, 'Этап ещё не начался.');
-  if (!isExecutor(viewer, order, stage)) {
-    throw new HttpError(403, 'Этот этап заполняет другой сотрудник.');
+  if (!canAct(viewer, order, sub, stage)) {
+    throw new HttpError(403, 'Этот этап ведёт другой сотрудник.');
   }
+}
+
+/** Заказ без черновика — черновик, есть подзаказ в работе — в работе, иначе — архив. */
+function orderState(subs: Pick<SubRow, 'state'>[]): OrderState {
+  if (subs.some((sub) => sub.state === 'draft')) return 'draft';
+  return subs.some((sub) => sub.state === 'active') ? 'active' : 'archived';
 }
 
 type CreateOrderInput = z.output<typeof createOrderRequestSchema>;
 type UpdateOrderInput = z.output<typeof updateOrderRequestSchema>;
 type CancelOrderInput = z.output<typeof cancelOrderRequestSchema>;
+type CreateSubOrderInput = z.output<typeof createSubOrderRequestSchema>;
 type SaveStageInput = z.output<typeof saveStageRequestSchema>;
+type ForwardInput = z.output<typeof forwardRequestSchema>;
+type ReturnInput = z.output<typeof returnRequestSchema>;
+type SetStatusInput = z.output<typeof setStatusRequestSchema>;
 type OrdersQuery = z.output<typeof ordersQuerySchema>;
+
+interface Loaded {
+  order: OrderRow;
+  stages: StageRow[];
+}
+
+interface LoadedSub extends Loaded {
+  sub: SubRow;
+}
 
 export class OrdersService {
   private readonly db: AppDb;
@@ -105,38 +175,27 @@ export class OrdersService {
     this.db = db;
   }
 
+  // ---- Заказ ----
+
+  /** Новый заказ — черновик: снимок схемы и основной подзаказ ещё без этапа. */
   create(input: CreateOrderInput, viewer: Viewer): Order {
     const id = this.db.transaction((tx) => {
       const template = tx.select().from(templates).where(eq(templates.id, input.templateId)).get();
       if (!template || template.archivedAt !== null) {
-        throw new HttpError(422, 'Проверьте поля формы.', {
-          fields: { templateId: 'Шаблон не найден или в архиве' },
-        });
+        throw fieldError('templateId', 'Схема не найдена или в архиве');
       }
-      const templateStageRows = tx
-        .select({ stage: stages })
-        .from(templateStages)
-        .innerJoin(stages, eq(stages.id, templateStages.stageId))
-        .where(eq(templateStages.templateId, template.id))
-        .orderBy(asc(templateStages.position))
-        .all()
-        .map((row) => row.stage);
-      if (templateStageRows.length === 0) {
-        throw new HttpError(409, 'В шаблоне нет этапов.');
-      }
-
+      this.assertNumberFree(tx, input.number);
       const now = new Date();
-      const number = this.nextNumber(tx, now);
       const order = tx
         .insert(orders)
         .values({
-          number,
+          number: input.number,
           customer: input.customer,
           comment: input.comment,
-          searchText: searchTextOf(number, input.customer),
+          searchText: '',
           templateId: template.id,
           responsibleId: viewer.id,
-          status: 'active',
+          state: 'draft',
           version: 0,
           createdBy: viewer.id,
           createdAt: now,
@@ -144,24 +203,19 @@ export class OrdersService {
         })
         .returning()
         .get();
-      // Снимок: заказ хранит свою копию этапов — правки шаблона его не коснутся.
-      tx.insert(orderStages)
-        .values(
-          templateStageRows.map((stage, position) => ({
-            orderId: order.id,
-            position,
-            sourceStageId: stage.id,
-            name: stage.name,
-            description: stage.description,
-            executor: stage.executor,
-            executorRoleId: stage.executorRoleId,
-            fields: stage.fields,
-            values: {},
-            status: position === 0 ? ('active' as const) : ('pending' as const),
-            updatedAt: now,
-          })),
-        )
+      this.snapshotScheme(tx, order.id, template.id);
+      tx.insert(subOrders)
+        .values({
+          orderId: order.id,
+          kind: 'main',
+          suffix: '',
+          state: 'draft',
+          createdBy: viewer.id,
+          createdAt: now,
+          updatedAt: now,
+        })
         .run();
+      this.refreshSearch(tx, order.id);
       recordEvent(tx, {
         actorId: viewer.id,
         action: 'order.created',
@@ -169,7 +223,7 @@ export class OrdersService {
         entityId: order.id,
         orderId: order.id,
         ip: viewer.ip,
-        payload: { number, customer: order.customer, template: template.name },
+        payload: { number: order.number, customer: order.customer, template: template.name },
       });
       return order.id;
     });
@@ -177,8 +231,14 @@ export class OrdersService {
   }
 
   list(query: OrdersQuery, viewer: Viewer): { items: OrderSummary[]; nextBefore: number | null } {
+    const byView: Record<OrdersQuery['view'], SQL> = {
+      active: eq(orders.state, 'active'),
+      drafts: eq(orders.state, 'draft'),
+      archive: eq(orders.state, 'archived'),
+      all: ne(orders.state, 'draft'),
+    };
     const conditions: (SQL | undefined)[] = [
-      query.view === 'all' ? undefined : eq(orders.status, query.view),
+      byView[query.view],
       query.before ? lt(orders.id, query.before) : undefined,
       query.templateId ? eq(orders.templateId, query.templateId) : undefined,
       query.responsibleId ? eq(orders.responsibleId, query.responsibleId) : undefined,
@@ -202,33 +262,40 @@ export class OrdersService {
     };
   }
 
-  /** Сколько заказов ждут вошедшего сотрудника — для счётчика в меню. */
+  /** Сколько подзаказов ждут вошедшего сотрудника — для счётчика в меню. */
   taskCount(viewer: Viewer): number {
     return (
       this.db
         .select({ count: sql<number>`count(*)` })
-        .from(orders)
-        .where(this.waitingFor(viewer))
+        .from(subOrders)
+        .innerJoin(orderStages, eq(orderStages.id, subOrders.currentStageId))
+        .innerJoin(orders, eq(orders.id, subOrders.orderId))
+        .where(
+          and(
+            eq(subOrders.state, 'active'),
+            isNull(orders.deletedAt),
+            this.executorOfCurrent(viewer),
+          ),
+        )
         .get()?.count ?? 0
     );
   }
 
   get(id: number, viewer: Viewer): Order {
-    const order = this.db.select().from(orders).where(eq(orders.id, id)).get();
-    if (!order) throw orderNotFound();
-    const stageRows = this.stagesOf(this.db, id);
-    if (!canViewOrder(viewer, order, stageRows)) throw orderNotFound();
-
-    const [summary] = this.summaries([order], viewer);
-    if (!summary) throw orderNotFound();
-    const userRefs = this.userRefs();
-    const roleRefs = new Map(
-      this.db
-        .select({ id: roles.id, name: roles.name })
-        .from(roles)
-        .all()
-        .map((role) => [role.id, role]),
-    );
+    const { order, stages: stageRows } = this.load(this.db, id, viewer);
+    const refs = loadRefs(this.db);
+    const statusesById = statusRefs(this.db);
+    const subs = this.subsOf(this.db, [id]);
+    const subIds = subs.map((sub) => sub.id);
+    const valueRows =
+      subIds.length > 0
+        ? this.db
+            .select()
+            .from(subOrderStages)
+            .where(inArray(subOrderStages.subOrderId, subIds))
+            .all()
+        : [];
+    const moveRows = this.movesOf(this.db, subIds);
     const fileRows = this.db
       .select()
       .from(files)
@@ -236,77 +303,120 @@ export class OrdersService {
       .orderBy(asc(files.uploadedAt))
       .all();
     const history: AuditEvent[] = queryEvents(this.db, { orderId: id, limit: 200 }).items;
+    const stageById = new Map(stageRows.map((stage) => [stage.id, stage]));
+    const manage = viewer.permissions.has('orders.manage');
+    const responsible = order.responsibleId === viewer.id;
 
-    return {
-      ...summary,
-      comment: order.comment,
-      version: order.version,
-      createdBy: refOf(userRefs, order.createdBy),
-      completedAt: order.completedAt?.toISOString() ?? null,
-      canEditHeader:
-        order.status === 'active' &&
-        (order.responsibleId === viewer.id || viewer.permissions.has('orders.manage')),
-      canManage: order.status === 'active' && viewer.permissions.has('orders.manage'),
-      stages: stageRows.map((stage) => ({
-        id: stage.id,
-        position: stage.position,
-        name: stage.name,
-        description: stage.description,
-        executor: stage.executor,
-        executorRole:
-          stage.executorRoleId === null ? null : (roleRefs.get(stage.executorRoleId) ?? null),
-        fields: stage.fields,
-        values: stage.values,
+    const subOrderList = subs.map((sub): SubOrder => {
+      const current = sub.currentStageId === null ? undefined : stageById.get(sub.currentStageId);
+      const moves = moveRows.filter((move) => move.subOrderId === sub.id);
+      const lastMove = moves.at(-1);
+      const executor = sub.state === 'active' && isExecutorOf(viewer, order, current);
+      return {
+        id: sub.id,
+        kind: sub.kind,
+        number: subNumber(order, sub),
+        parentId: sub.parentId,
+        state: sub.state,
+        currentStageId: sub.currentStageId,
+        status: sub.statusId === null ? null : (statusesById.get(sub.statusId) ?? null),
+        version: sub.version,
+        createdAt: sub.createdAt.toISOString(),
+        values: Object.fromEntries(
+          valueRows
+            .filter((row) => row.subOrderId === sub.id)
+            .map((row) => [String(row.orderStageId), row.values]),
+        ),
         files: fileRows
-          .filter((file) => file.orderStageId === stage.id)
+          .filter((file) => file.subOrderId === sub.id)
           .map((file): OrderFile => ({
             id: file.id,
+            stageId: file.orderStageId,
             fieldId: file.fieldId,
             name: file.originalName,
             mime: file.mime,
             size: file.size,
             uploadedAt: file.uploadedAt.toISOString(),
-            uploadedBy: userRefs.get(file.uploadedBy) ?? null,
+            uploadedBy: refs.users.get(file.uploadedBy) ?? null,
           })),
-        status: stage.status,
-        completedBy: stage.completedBy === null ? null : (userRefs.get(stage.completedBy) ?? null),
-        completedAt: stage.completedAt?.toISOString() ?? null,
-        canEdit: canEditStage(viewer, order, stage),
+        moves: moves.map((move) => ({
+          id: move.id,
+          kind: move.kind,
+          fromStageId: move.fromStageId,
+          toStageId: move.toStageId,
+          comment: move.comment,
+          actor: move.actorId === null ? null : (refs.users.get(move.actorId) ?? null),
+          at: move.at.toISOString(),
+        })),
+        returnToStageId: sub.state === 'draft' ? null : previousStage(moves),
+        cancelled: sub.state === 'archived' && lastMove?.kind === 'cancel',
+        canAct: canAct(viewer, order, sub, current),
+        waitingForMe: executor,
+        canUnarchive:
+          sub.state === 'archived' &&
+          viewer.permissions.has('orders.unarchive') &&
+          previousStage(moves) !== null,
+        canCreateChild:
+          order.state !== 'draft' && sub.kind !== 'tail' && (responsible || manage || executor),
+      };
+    });
+
+    return {
+      ...this.summaryBase(order, refs),
+      comment: order.comment,
+      version: order.version,
+      createdBy: refOf(refs.users, order.createdBy),
+      stages: stageRows.map((stage) => ({
+        id: stage.id,
+        position: stage.position,
+        name: stage.name,
+        description: stage.description,
+        executors: executorsView(stage.executors, refs),
+        defaultStatus:
+          stage.defaultStatusId === null ? null : (statusesById.get(stage.defaultStatusId) ?? null),
+        fields: stage.fields,
+        next: stage.next,
+        toArchive: stage.toArchive,
       })),
+      subOrders: subOrderList,
       history,
+      canEditHeader: order.state !== 'archived' && (responsible || manage),
+      canManage: order.state === 'active' && manage,
+      canStart: order.state === 'draft' && order.createdBy === viewer.id,
     };
   }
 
-  /** Шапка заказа: покупатель и комментарий, ответственный. */
+  /** Шапка заказа: номер, покупатель и комментарий, ответственный. */
   update(id: number, input: UpdateOrderInput, viewer: Viewer): Order {
     this.db.transaction((tx) => {
       const { order } = this.loadForChange(tx, id, viewer, input.version);
-      if (order.status !== 'active') throw new HttpError(409, 'Заказ уже не в работе.');
+      if (order.state === 'archived') throw new HttpError(409, 'Заказ в архиве.');
       const manage = viewer.permissions.has('orders.manage');
       const patch: Partial<typeof orders.$inferInsert> = {};
       const changes: Record<string, unknown> = {};
 
-      if (input.customer !== undefined || input.comment !== undefined) {
-        if (order.responsibleId !== viewer.id && !manage) {
-          throw new HttpError(403, 'Шапку заказа меняет ответственный.');
-        }
-        if (input.customer !== undefined && input.customer !== order.customer) {
-          patch.customer = input.customer;
-          patch.searchText = searchTextOf(order.number, input.customer);
-          changes.customer = { from: order.customer, to: input.customer };
-        }
-        if (input.comment !== undefined && input.comment !== order.comment) {
-          patch.comment = input.comment;
-          changes.comment = true;
-        }
+      const header = [input.number, input.customer, input.comment].some((v) => v !== undefined);
+      if (header && order.responsibleId !== viewer.id && !manage) {
+        throw new HttpError(403, 'Шапку заказа меняет ответственный.');
+      }
+      if (input.number !== undefined && input.number !== order.number) {
+        this.assertNumberFree(tx, input.number, order.id);
+        patch.number = input.number;
+        changes.number = { from: order.number, to: input.number };
+      }
+      if (input.customer !== undefined && input.customer !== order.customer) {
+        patch.customer = input.customer;
+        changes.customer = { from: order.customer, to: input.customer };
+      }
+      if (input.comment !== undefined && input.comment !== order.comment) {
+        patch.comment = input.comment;
+        changes.comment = true;
       }
       if (input.responsibleId !== undefined && input.responsibleId !== order.responsibleId) {
         if (!manage) throw new HttpError(403, 'Недостаточно прав, чтобы сменить ответственного.');
         const user = tx.select().from(users).where(eq(users.id, input.responsibleId)).get();
         if (!user || !user.isActive) {
-          throw new HttpError(422, 'Проверьте поля формы.', {
-            fields: { responsibleId: 'Сотрудник не найден или заблокирован' },
-          });
+          throw fieldError('responsibleId', 'Сотрудник не найден или заблокирован');
         }
         patch.responsibleId = user.id;
         const before = tx.select().from(users).where(eq(users.id, order.responsibleId)).get();
@@ -314,7 +424,8 @@ export class OrdersService {
       }
       if (Object.keys(patch).length === 0) return;
 
-      this.touch(tx, order, patch);
+      this.touch(tx, order, patch, { version: true });
+      this.refreshSearch(tx, id);
       recordEvent(tx, {
         actorId: viewer.id,
         action: 'order.updated',
@@ -322,20 +433,83 @@ export class OrdersService {
         entityId: id,
         orderId: id,
         ip: viewer.ip,
-        payload: { number: order.number, changes },
+        payload: { number: patch.number ?? order.number, changes },
       });
     });
     return this.get(id, viewer);
   }
 
+  /** Запуск черновика: системный ID, основной подзаказ — на первый этап схемы. */
+  start(id: number, version: number, viewer: Viewer): Order {
+    this.db.transaction((tx) => {
+      const { order, stages: stageRows } = this.loadForChange(tx, id, viewer, version);
+      if (order.state !== 'draft') throw new HttpError(409, 'Заказ уже в работе.');
+      const first = stageRows[0];
+      if (!first) throw new HttpError(409, 'В схеме заказа нет этапов.');
+      const main = this.subsOf(tx, [id]).find((sub) => sub.kind === 'main');
+      if (!main) throw new HttpError(409, 'У заказа нет основного подзаказа.');
+      const systemId = this.nextSystemId(tx, new Date());
+      this.moveSub(tx, { order, stages: stageRows, sub: main }, 'start', first, '', viewer);
+      this.touch(tx, order, { systemId }, { version: true });
+      this.refreshState(tx, id);
+      this.refreshSearch(tx, id);
+      recordEvent(tx, {
+        actorId: viewer.id,
+        action: 'order.started',
+        entityType: 'order',
+        entityId: id,
+        orderId: id,
+        ip: viewer.ip,
+        payload: { number: order.number, systemId, stage: first.name },
+      });
+    });
+    return this.get(id, viewer);
+  }
+
+  /** Удалить можно только черновик — он скрывается, а журнал о нём остаётся. */
+  deleteDraft(id: number, version: number, viewer: Viewer): void {
+    this.db.transaction((tx) => {
+      const { order } = this.loadForChange(tx, id, viewer, version);
+      if (order.state !== 'draft') {
+        throw new HttpError(409, 'Удалить можно только черновик — заказ в работе можно отменить.');
+      }
+      this.touch(tx, order, { deletedAt: new Date() }, { version: true });
+      recordEvent(tx, {
+        actorId: viewer.id,
+        action: 'order.draft_deleted',
+        entityType: 'order',
+        entityId: id,
+        orderId: id,
+        ip: viewer.ip,
+        payload: { number: order.number, customer: order.customer },
+      });
+    });
+  }
+
+  /** Отмена: подзаказ (или все, что ещё не в архиве) — в архив со статусом «Отменён». */
   cancel(id: number, input: CancelOrderInput, viewer: Viewer): Order {
     this.db.transaction((tx) => {
-      const { order } = this.loadForChange(tx, id, viewer, input.version);
-      if (!viewer.permissions.has('orders.manage')) {
-        throw new HttpError(403, 'Недостаточно прав, чтобы отменить заказ.');
+      const loaded = this.loadForChange(tx, id, viewer, input.version);
+      const { order } = loaded;
+      if (order.state === 'draft') {
+        throw new HttpError(409, 'Черновик не отменяют — его можно удалить.');
       }
-      if (order.status !== 'active') throw new HttpError(409, 'Заказ уже не в работе.');
-      this.touch(tx, order, { status: 'cancelled', completedAt: new Date() });
+      const subs = this.subsOf(tx, [id]);
+      let targets = subs.filter((sub) => sub.state === 'active');
+      if (input.subOrderId !== undefined) {
+        const one = subs.find((sub) => sub.id === input.subOrderId);
+        if (!one) throw notFound('Подзаказ не найден');
+        if (one.state !== 'active') throw new HttpError(409, 'Подзаказ уже в архиве.');
+        targets = [one];
+      }
+      if (targets.length === 0) {
+        throw new HttpError(409, 'Отменять нечего: все подзаказы уже в архиве.');
+      }
+      for (const sub of targets) {
+        this.moveSub(tx, { ...loaded, sub }, 'cancel', null, input.reason, viewer);
+      }
+      this.touch(tx, order, {}, { version: true });
+      this.refreshState(tx, id);
       recordEvent(tx, {
         actorId: viewer.id,
         action: 'order.cancelled',
@@ -343,20 +517,112 @@ export class OrdersService {
         entityId: id,
         orderId: id,
         ip: viewer.ip,
-        payload: { number: order.number, reason: input.reason },
+        payload: {
+          number: order.number,
+          subOrders: targets.map((sub) => subNumber(order, sub)),
+          reason: input.reason,
+        },
       });
     });
     return this.get(id, viewer);
   }
 
-  /** Черновик активного этапа: значения полей, кроме файлов. Пустые значения убираются. */
-  saveStage(id: number, stageId: number, input: SaveStageInput, viewer: Viewer): Order {
+  // ---- Подзаказы ----
+
+  /** Выделение (буква, из основного) или хвост (номер по порядку, от основного или выделения). */
+  createSubOrder(orderId: number, input: CreateSubOrderInput, viewer: Viewer): Order {
     this.db.transaction((tx) => {
-      const { order, stage } = this.loadStageForChange(tx, id, stageId, viewer, input.version);
+      const loaded = this.load(tx, orderId, viewer);
+      const { order, stages: stageRows } = loaded;
+      if (order.state === 'draft') throw new HttpError(409, 'Сначала запустите заказ.');
+      const subs = this.subsOf(tx, [orderId]);
+      const parent = subs.find((sub) => sub.id === input.parentId);
+      if (!parent) throw notFound('Подзаказ не найден');
+      const current = stageRows.find((stage) => stage.id === parent.currentStageId);
+      const allowed =
+        order.responsibleId === viewer.id ||
+        viewer.permissions.has('orders.manage') ||
+        (parent.state === 'active' && isExecutorOf(viewer, order, current));
+      if (!allowed) {
+        throw new HttpError(
+          403,
+          'Выделять части и создавать хвосты может ответственный по заказу или исполнитель текущего этапа.',
+        );
+      }
+
+      let suffix: string;
+      if (input.kind === 'split') {
+        if (parent.kind !== 'main') {
+          throw new HttpError(422, 'Выделить часть можно только из основного подзаказа.');
+        }
+        suffix = input.letter ?? '';
+        if (subs.some((sub) => sub.kind === 'split' && sub.suffix === suffix)) {
+          throw fieldError('letter', 'Такая буква в заказе уже есть');
+        }
+      } else {
+        if (parent.kind === 'tail') {
+          throw new HttpError(422, 'Хвост создаётся от основного подзаказа или выделенной части.');
+        }
+        const tails = subs.filter((sub) => sub.kind === 'tail' && sub.parentId === parent.id);
+        const index =
+          Math.max(0, ...tails.map((sub) => Number(sub.suffix.slice(parent.suffix.length + 1)))) +
+          1;
+        if (index > TAIL_LIMIT) throw new HttpError(409, `Не больше ${TAIL_LIMIT} хвостов.`);
+        suffix = tailSuffix(parent.suffix, index);
+      }
+      const start = stageRows.find((stage) => stage.id === input.startStageId);
+      if (!start) throw fieldError('startStageId', 'Этап не из схемы заказа');
+
+      const now = new Date();
+      const sub = tx
+        .insert(subOrders)
+        .values({
+          orderId,
+          parentId: parent.id,
+          kind: input.kind,
+          suffix,
+          state: 'draft',
+          createdBy: viewer.id,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning()
+        .get();
+      this.moveSub(tx, { ...loaded, sub }, 'start', start, '', viewer);
+      this.touch(tx, order, {});
+      this.refreshState(tx, orderId);
+      this.refreshSearch(tx, orderId);
+      recordEvent(tx, {
+        actorId: viewer.id,
+        action: 'order.sub_order_created',
+        entityType: 'sub_order',
+        entityId: sub.id,
+        orderId,
+        ip: viewer.ip,
+        payload: {
+          number: order.number,
+          subOrder: subNumber(order, sub),
+          parent: subNumber(order, parent),
+          kind: input.kind,
+          stage: start.name,
+        },
+      });
+    });
+    return this.get(orderId, viewer);
+  }
+
+  /** Черновик этапа: значения полей, кроме файлов. Пустые значения убираются. */
+  saveStage(subId: number, stageId: number, input: SaveStageInput, viewer: Viewer): Order {
+    const orderId = this.db.transaction((tx) => {
+      const loaded = this.loadSubForChange(tx, subId, viewer, input.version);
+      const { order, sub } = loaded;
+      const stage = loaded.stages.find((row) => row.id === stageId);
+      if (!stage) throw notFound('Этап не найден');
+      assertCanAct(viewer, order, sub, stage);
+
       const fieldsById = new Map(stage.fields.map((field) => [field.id, field]));
       const errors: Record<string, string> = {};
       const values: StageValues = {};
-
       for (const [fieldId, value] of Object.entries(input.values)) {
         const field = fieldsById.get(fieldId);
         if (!field || field.type === 'file') {
@@ -382,41 +648,63 @@ export class OrdersService {
         throw new HttpError(422, 'Проверьте выделенные поля.', { fields: errors });
       }
 
+      const before = this.valuesOf(tx, sub.id, stage.id);
       const changed = stage.fields
-        .filter(
-          (field) => JSON.stringify(stage.values[field.id]) !== JSON.stringify(values[field.id]),
-        )
+        .filter((field) => JSON.stringify(before[field.id]) !== JSON.stringify(values[field.id]))
         .map((field) => field.label);
-      if (changed.length === 0) return;
+      if (changed.length === 0) return order.id;
 
       const now = new Date();
-      tx.update(orderStages)
-        .set({ values, updatedAt: now })
-        .where(eq(orderStages.id, stage.id))
+      tx.insert(subOrderStages)
+        .values({ subOrderId: sub.id, orderStageId: stage.id, values, updatedAt: now })
+        .onConflictDoUpdate({
+          target: [subOrderStages.subOrderId, subOrderStages.orderStageId],
+          set: { values, updatedAt: now },
+        })
         .run();
+      this.touchSub(tx, sub, {});
       this.touch(tx, order, {});
       recordEvent(tx, {
         actorId: viewer.id,
         action: 'order.stage_saved',
-        entityType: 'order_stage',
-        entityId: stage.id,
-        orderId: id,
+        entityType: 'sub_order',
+        entityId: sub.id,
+        orderId: order.id,
         ip: viewer.ip,
-        payload: { number: order.number, stage: stage.name, fields: changed },
+        payload: {
+          number: order.number,
+          subOrder: subNumber(order, sub),
+          stage: stage.name,
+          fields: changed,
+        },
       });
+      return order.id;
     });
-    return this.get(id, viewer);
+    return this.get(orderId, viewer);
   }
 
-  /** «Готово»: обязательные поля заполнены — этап закрыт, следующий открыт (или заказ завершён). */
-  completeStage(id: number, stageId: number, version: number, viewer: Viewer): Order {
-    this.db.transaction((tx) => {
-      const { order, stage } = this.loadStageForChange(tx, id, stageId, viewer, version);
+  /** «Готово»: обязательные поля заполнены — подзаказ переходит дальше по схеме (или в архив). */
+  forward(subId: number, input: ForwardInput, viewer: Viewer): Order {
+    const orderId = this.db.transaction((tx) => {
+      const loaded = this.loadSubForChange(tx, subId, viewer, input.version);
+      const { order, sub } = loaded;
+      const stage = loaded.stages.find((row) => row.id === sub.currentStageId);
+      if (!stage) throw new HttpError(409, 'Подзаказ не на этапе.');
+      assertCanAct(viewer, order, sub, stage);
+
       const fileCounts = new Map<string, number>();
-      for (const file of tx.select().from(files).where(eq(files.orderStageId, stage.id)).all()) {
+      for (const file of tx
+        .select({ fieldId: files.fieldId })
+        .from(files)
+        .where(and(eq(files.subOrderId, sub.id), eq(files.orderStageId, stage.id)))
+        .all()) {
         fileCounts.set(file.fieldId, (fileCounts.get(file.fieldId) ?? 0) + 1);
       }
-      const missing = missingRequiredFields(stage.fields, stage.values, fileCounts);
+      const missing = missingRequiredFields(
+        stage.fields,
+        this.valuesOf(tx, sub.id, stage.id),
+        fileCounts,
+      );
       if (missing.length > 0) {
         throw new HttpError(
           422,
@@ -425,72 +713,316 @@ export class OrdersService {
         );
       }
 
-      const now = new Date();
-      tx.update(orderStages)
-        .set({ status: 'done', completedBy: viewer.id, completedAt: now, updatedAt: now })
-        .where(eq(orderStages.id, stage.id))
-        .run();
-      const next = tx
-        .select()
-        .from(orderStages)
-        .where(and(eq(orderStages.orderId, id), eq(orderStages.position, stage.position + 1)))
-        .get();
-      if (next) {
-        tx.update(orderStages)
-          .set({ status: 'active', updatedAt: now })
-          .where(eq(orderStages.id, next.id))
-          .run();
+      let target: StageRow | null = null;
+      if (input.toStageId === null) {
+        if (!stage.toArchive) throw fieldError('toStageId', 'Отсюда в архив не отправить');
+      } else {
+        target = loaded.stages.find((row) => row.id === input.toStageId) ?? null;
+        if (!target || !stage.next.includes(target.id)) {
+          throw fieldError('toStageId', 'Такого перехода в схеме нет');
+        }
       }
-      this.touch(tx, order, next ? {} : { status: 'completed', completedAt: now });
+      const status = this.moveSub(tx, loaded, 'forward', target, '', viewer);
+      this.touch(tx, order, {});
+      this.refreshState(tx, order.id);
+      this.recordMove(tx, loaded, 'forward', stage, target, '', status, viewer);
+      return order.id;
+    });
+    return this.get(orderId, viewer);
+  }
+
+  /** «Вернуть»: на этап, с которого подзаказ пришёл. */
+  returnBack(subId: number, input: ReturnInput, viewer: Viewer): Order {
+    const orderId = this.db.transaction((tx) => {
+      const loaded = this.loadSubForChange(tx, subId, viewer, input.version);
+      const { order, sub } = loaded;
+      const stage = loaded.stages.find((row) => row.id === sub.currentStageId);
+      if (!stage) throw new HttpError(409, 'Подзаказ не на этапе.');
+      assertCanAct(viewer, order, sub, stage);
+      const targetId = previousStage(this.movesOf(tx, [sub.id]));
+      const target = loaded.stages.find((row) => row.id === targetId);
+      if (!target) {
+        throw new HttpError(409, 'Возвращать некуда: подзаказ начал путь с этого этапа.');
+      }
+      const status = this.moveSub(tx, loaded, 'return', target, input.comment, viewer);
+      this.touch(tx, order, {});
+      this.recordMove(tx, loaded, 'return', stage, target, input.comment, status, viewer);
+      return order.id;
+    });
+    return this.get(orderId, viewer);
+  }
+
+  /** Из архива — на этап, с которого подзаказ туда ушёл (право — на маршруте). */
+  unarchive(subId: number, version: number, viewer: Viewer): Order {
+    const orderId = this.db.transaction((tx) => {
+      const loaded = this.loadSubForChange(tx, subId, viewer, version);
+      const { order, sub } = loaded;
+      if (sub.state !== 'archived') throw new HttpError(409, 'Подзаказ не в архиве.');
+      const targetId = previousStage(this.movesOf(tx, [sub.id]));
+      const target = loaded.stages.find((row) => row.id === targetId);
+      if (!target) throw new HttpError(409, 'Неизвестно, с какого этапа подзаказ ушёл в архив.');
+      const status = this.moveSub(tx, loaded, 'unarchive', target, '', viewer);
+      this.touch(tx, order, {});
+      this.refreshState(tx, order.id);
+      this.recordMove(tx, loaded, 'unarchive', null, target, '', status, viewer);
+      return order.id;
+    });
+    return this.get(orderId, viewer);
+  }
+
+  /** Статус подзаказа — исполнитель текущего этапа, ответственный или с правом управлять. */
+  setStatus(subId: number, input: SetStatusInput, viewer: Viewer): Order {
+    const orderId = this.db.transaction((tx) => {
+      const loaded = this.loadSubForChange(tx, subId, viewer, input.version);
+      const { order, sub } = loaded;
+      if (sub.state !== 'active') {
+        throw new HttpError(409, 'Статус меняют, пока подзаказ в работе.');
+      }
+      const stage = loaded.stages.find((row) => row.id === sub.currentStageId);
+      if (!canAct(viewer, order, sub, stage) && !viewer.permissions.has('orders.manage')) {
+        throw new HttpError(403, 'Статус меняет исполнитель текущего этапа или ответственный.');
+      }
+      if (input.statusId === sub.statusId) return order.id;
+      if (input.statusId !== null) {
+        const status = assertAssignableStatus(tx, input.statusId, 'statusId');
+        if (status.code !== null) {
+          throw fieldError('statusId', `Статус «${status.name}» ставится отменой`);
+        }
+      }
+      const names = statusRefs(tx);
+      this.touchSub(tx, sub, { statusId: input.statusId });
+      this.touch(tx, order, {});
       recordEvent(tx, {
         actorId: viewer.id,
-        action: 'order.stage_completed',
-        entityType: 'order_stage',
-        entityId: stage.id,
-        orderId: id,
+        action: 'order.status_changed',
+        entityType: 'sub_order',
+        entityId: sub.id,
+        orderId: order.id,
         ip: viewer.ip,
-        payload: { number: order.number, stage: stage.name, next: next?.name ?? null },
+        payload: {
+          number: order.number,
+          subOrder: subNumber(order, sub),
+          from: sub.statusId === null ? null : (names.get(sub.statusId)?.name ?? null),
+          to: input.statusId === null ? null : (names.get(input.statusId)?.name ?? null),
+        },
       });
-      if (!next) {
-        recordEvent(tx, {
-          actorId: viewer.id,
-          action: 'order.completed',
-          entityType: 'order',
-          entityId: id,
-          orderId: id,
-          ip: viewer.ip,
-          payload: { number: order.number },
-        });
-      }
+      return order.id;
     });
-    return this.get(id, viewer);
+    return this.get(orderId, viewer);
   }
 
-  /** Заказ и этап для правки этапа: видимость, версия, этап открыт и это его исполнитель. */
-  private loadStageForChange(tx: Tx, id: number, stageId: number, viewer: Viewer, version: number) {
-    const { order, stageRows } = this.loadForChange(tx, id, viewer, version);
-    const stage = stageRows.find((row) => row.id === stageId);
-    if (!stage) throw notFound('Этап не найден');
-    assertEditable(viewer, order, stage);
-    return { order, stage };
-  }
+  // ---- Загрузка и проверки ----
 
-  private loadForChange(tx: Tx, id: number, viewer: Viewer, version: number) {
-    const order = tx.select().from(orders).where(eq(orders.id, id)).get();
+  /** Заказ, его схема — если сотрудник его видит; иначе 404. */
+  load(db: AppDb | Tx, id: number, viewer: Viewer): Loaded {
+    const order = db.select().from(orders).where(eq(orders.id, id)).get();
     if (!order) throw orderNotFound();
-    const stageRows = this.stagesOf(tx, id);
+    const stageRows = this.stagesOf(db, id);
     if (!canViewOrder(viewer, order, stageRows)) throw orderNotFound();
-    if (order.version !== version) throw conflict();
-    return { order, stageRows };
+    return { order, stages: stageRows };
   }
 
-  /** Любое изменение заказа увеличивает version. */
-  private touch(tx: Tx, order: OrderRow, patch: Partial<typeof orders.$inferInsert>): void {
+  /** Подзаказ с его заказом и схемой — если сотрудник видит заказ; иначе 404. */
+  loadSub(db: AppDb | Tx, subId: number, viewer: Viewer): LoadedSub {
+    // Один ответ и для «нет такого», и для «не видит заказ» — не выдаём, что подзаказ есть.
+    const subNotFound = () => notFound('Подзаказ не найден');
+    const sub = db.select().from(subOrders).where(eq(subOrders.id, subId)).get();
+    if (!sub) throw subNotFound();
+    const order = db.select().from(orders).where(eq(orders.id, sub.orderId)).get();
+    const stageRows = this.stagesOf(db, sub.orderId);
+    if (!order || !canViewOrder(viewer, order, stageRows)) throw subNotFound();
+    return { order, stages: stageRows, sub };
+  }
+
+  private loadForChange(tx: Tx, id: number, viewer: Viewer, version: number): Loaded {
+    const loaded = this.load(tx, id, viewer);
+    if (loaded.order.version !== version) throw conflict();
+    return loaded;
+  }
+
+  private loadSubForChange(tx: Tx, subId: number, viewer: Viewer, version: number): LoadedSub {
+    const loaded = this.loadSub(tx, subId, viewer);
+    if (loaded.sub.version !== version) throw conflict();
+    return loaded;
+  }
+
+  private assertNumberFree(tx: Tx, number: string, exceptId?: number): void {
+    const taken = tx
+      .select({ id: orders.id, number: orders.number })
+      .from(orders)
+      .where(isNull(orders.deletedAt))
+      .all()
+      .some((row) => row.id !== exceptId && sameNumber(row.number, number));
+    if (taken) throw fieldError('number', 'Заказ с таким номером уже есть');
+  }
+
+  // ---- Изменения ----
+
+  /** Снимок схемы шаблона: этапы с полями и исполнителями, переходы — на id этапов заказа. */
+  private snapshotScheme(tx: Tx, orderId: number, templateId: number): void {
+    const rows = tx
+      .select({ link: templateStages, stage: stages })
+      .from(templateStages)
+      .innerJoin(stages, eq(stages.id, templateStages.stageId))
+      .where(eq(templateStages.templateId, templateId))
+      .orderBy(asc(templateStages.position))
+      .all();
+    if (rows.length === 0) throw new HttpError(409, 'В схеме нет этапов.');
+    const idByLibrary = new Map<number, number>();
+    for (const [position, { link, stage }] of rows.entries()) {
+      const inserted = tx
+        .insert(orderStages)
+        .values({
+          orderId,
+          position,
+          sourceStageId: stage.id,
+          name: stage.name,
+          description: stage.description,
+          executors: stage.executors,
+          defaultStatusId: stage.defaultStatusId,
+          fields: stage.fields,
+          next: [],
+          toArchive: link.toArchive,
+        })
+        .returning()
+        .get();
+      idByLibrary.set(stage.id, inserted.id);
+    }
+    for (const { link } of rows) {
+      const id = idByLibrary.get(link.stageId);
+      if (id === undefined) continue;
+      tx.update(orderStages)
+        .set({ next: link.next.flatMap((stageId) => idByLibrary.get(stageId) ?? []) })
+        .where(eq(orderStages.id, id))
+        .run();
+    }
+  }
+
+  /**
+   * Переход подзаказа: строка в истории, новое положение, статус. При входе на этап — его статус
+   * по умолчанию; при отмене — «Отменён»; из архива после отмены — снова по этапу.
+   * Возвращает смену статуса (для журнала), если она была.
+   */
+  private moveSub(
+    tx: Tx,
+    { sub }: LoadedSub,
+    kind: MoveKind,
+    to: StageRow | null,
+    comment: string,
+    viewer: Viewer,
+  ): { from: number | null; to: number | null } | null {
+    const now = new Date();
+    tx.insert(subOrderMoves)
+      .values({
+        subOrderId: sub.id,
+        kind,
+        fromStageId: sub.currentStageId,
+        toStageId: to?.id ?? null,
+        comment,
+        actorId: viewer.id,
+        at: now,
+      })
+      .run();
+    let statusId = sub.statusId;
+    if (kind === 'cancel') statusId = cancelledStatusId(tx);
+    else if (to?.defaultStatusId != null) statusId = to.defaultStatusId;
+    else if (kind === 'unarchive' && statusId === cancelledStatusId(tx)) statusId = null;
+    this.touchSub(tx, sub, {
+      currentStageId: to?.id ?? null,
+      state: to ? 'active' : 'archived',
+      statusId,
+    });
+    return statusId === sub.statusId ? null : { from: sub.statusId, to: statusId };
+  }
+
+  private recordMove(
+    tx: Tx,
+    { order, sub }: LoadedSub,
+    kind: MoveKind,
+    from: StageRow | null,
+    to: StageRow | null,
+    comment: string,
+    status: { from: number | null; to: number | null } | null,
+    viewer: Viewer,
+  ): void {
+    const names = status ? statusRefs(tx) : null;
+    recordEvent(tx, {
+      actorId: viewer.id,
+      action: 'order.moved',
+      entityType: 'sub_order',
+      entityId: sub.id,
+      orderId: order.id,
+      ip: viewer.ip,
+      payload: {
+        number: order.number,
+        subOrder: subNumber(order, sub),
+        kind,
+        from: from?.name ?? null,
+        to: to?.name ?? null,
+        ...(comment ? { comment } : {}),
+        ...(status && names
+          ? { status: status.to === null ? null : (names.get(status.to)?.name ?? null) }
+          : {}),
+      },
+    });
+  }
+
+  /** Изменение заказа: время всегда, версия — при правке шапки и общих действиях. */
+  private touch(
+    tx: Tx,
+    order: OrderRow,
+    patch: Partial<typeof orders.$inferInsert>,
+    { version = false } = {},
+  ): void {
     tx.update(orders)
-      .set({ ...patch, version: order.version + 1, updatedAt: new Date() })
+      .set({ ...patch, ...(version ? { version: order.version + 1 } : {}), updatedAt: new Date() })
       .where(eq(orders.id, order.id))
       .run();
   }
+
+  /** Любое изменение подзаказа увеличивает его version. */
+  private touchSub(tx: Tx, sub: SubRow, patch: Partial<typeof subOrders.$inferInsert>): void {
+    tx.update(subOrders)
+      .set({ ...patch, version: sub.version + 1, updatedAt: new Date() })
+      .where(eq(subOrders.id, sub.id))
+      .run();
+  }
+
+  private refreshState(tx: Tx, orderId: number): void {
+    tx.update(orders)
+      .set({ state: orderState(this.subsOf(tx, [orderId])) })
+      .where(eq(orders.id, orderId))
+      .run();
+  }
+
+  /** Для поиска: номер, номера подзаказов, системный ID и покупатель в нижнем регистре. */
+  private refreshSearch(tx: Tx, orderId: number): void {
+    const order = tx.select().from(orders).where(eq(orders.id, orderId)).get();
+    if (!order) return;
+    const numbers = this.subsOf(tx, [orderId]).map((sub) => subNumber(order, sub));
+    tx.update(orders)
+      .set({
+        searchText: [...numbers, order.systemId ?? '', order.customer]
+          .join(' ')
+          .toLocaleLowerCase('ru'),
+      })
+      .where(eq(orders.id, orderId))
+      .run();
+  }
+
+  /** Системный ID вида `265-2026`: сквозной номер в пределах года. */
+  private nextSystemId(tx: Tx, now: Date): string {
+    const suffix = `-${now.getFullYear()}`;
+    const last = tx
+      .select({ systemId: orders.systemId })
+      .from(orders)
+      .all()
+      .filter((row) => row.systemId?.endsWith(suffix))
+      .reduce((max, row) => Math.max(max, Number(row.systemId?.slice(0, -suffix.length))), 0);
+    return `${last + 1}${suffix}`;
+  }
+
+  // ---- Чтение ----
 
   private stagesOf(db: AppDb | Tx, orderId: number): StageRow[] {
     return db
@@ -501,133 +1033,156 @@ export class OrdersService {
       .all();
   }
 
-  /** Номер вида 2026-0001: сквозной в пределах года. */
-  private nextNumber(tx: Tx, now: Date): string {
-    const prefix = `${now.getFullYear()}-`;
-    const last = tx
-      .select({ number: max(orders.number) })
-      .from(orders)
-      .where(like(orders.number, `${prefix}%`))
-      .get()?.number;
-    const next = last ? Number(last.slice(prefix.length)) + 1 : 1;
-    return `${prefix}${String(next).padStart(4, '0')}`;
+  private subsOf(db: AppDb | Tx, orderIds: number[]): SubRow[] {
+    if (orderIds.length === 0) return [];
+    return db
+      .select()
+      .from(subOrders)
+      .where(inArray(subOrders.orderId, orderIds))
+      .orderBy(asc(subOrders.id))
+      .all();
   }
 
-  /** Без права видеть все — только заказы, где сотрудник ответственный или исполнитель этапа. */
+  private movesOf(db: AppDb | Tx, subIds: number[]): MoveRow[] {
+    if (subIds.length === 0) return [];
+    return db
+      .select()
+      .from(subOrderMoves)
+      .where(inArray(subOrderMoves.subOrderId, subIds))
+      .orderBy(asc(subOrderMoves.id))
+      .all();
+  }
+
+  private valuesOf(db: AppDb | Tx, subId: number, stageId: number): StageValues {
+    return (
+      db
+        .select({ values: subOrderStages.values })
+        .from(subOrderStages)
+        .where(and(eq(subOrderStages.subOrderId, subId), eq(subOrderStages.orderStageId, stageId)))
+        .get()?.values ?? {}
+    );
+  }
+
+  /**
+   * Видимость: черновик — только автору; остальное без права «видеть все» — ответственному и
+   * тем, кто назван исполнителем хотя бы одного этапа схемы. Удалённые черновики — никому.
+   */
   private visibility(viewer: Viewer): SQL | undefined {
-    if (viewer.permissions.has('orders.view_all')) return undefined;
-    const byRole =
-      viewer.roleIds.length > 0
-        ? inArray(
-            orders.id,
+    const own = viewer.permissions.has('orders.view_all')
+      ? undefined
+      : or(
+          eq(orders.responsibleId, viewer.id),
+          exists(
             this.db
-              .select({ id: orderStages.orderId })
+              .select({ one: sql`1` })
               .from(orderStages)
               .where(
                 and(
-                  eq(orderStages.executor, 'role'),
-                  inArray(orderStages.executorRoleId, [...viewer.roleIds]),
+                  eq(orderStages.orderId, orders.id),
+                  executorsMention(orderStages.executors, viewer),
                 ),
               ),
-          )
-        : undefined;
-    return or(eq(orders.responsibleId, viewer.id), byRole);
+          ),
+        );
+    return and(
+      isNull(orders.deletedAt),
+      or(
+        and(eq(orders.state, 'draft'), eq(orders.createdBy, viewer.id)),
+        and(ne(orders.state, 'draft'), own),
+      ),
+    );
   }
 
-  /** Заказ в работе, и его активный этап заполняет этот сотрудник. */
-  private waitingFor(viewer: Viewer): SQL | undefined {
-    const activeStage = this.db
-      .select({ id: orderStages.orderId })
-      .from(orderStages)
-      .innerJoin(orders, eq(orders.id, orderStages.orderId))
-      .where(
-        and(
-          eq(orderStages.status, 'active'),
-          or(
-            and(eq(orderStages.executor, 'responsible'), eq(orders.responsibleId, viewer.id)),
-            viewer.roleIds.length > 0
-              ? and(
-                  eq(orderStages.executor, 'role'),
-                  inArray(orderStages.executorRoleId, [...viewer.roleIds]),
-                )
-              : undefined,
+  /** Текущий этап подзаказа — этого сотрудника (запрос с join sub_orders, order_stages, orders). */
+  private executorOfCurrent(viewer: Viewer): SQL | undefined {
+    return or(
+      and(
+        sql`json_extract(${orderStages.executors}, '$.responsible') = 1`,
+        eq(orders.responsibleId, viewer.id),
+      ),
+      executorsMention(orderStages.executors, viewer),
+    );
+  }
+
+  /** В заказе есть подзаказ в работе, текущий этап которого — этого сотрудника. */
+  private waitingFor(viewer: Viewer): SQL {
+    return exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(subOrders)
+        .innerJoin(orderStages, eq(orderStages.id, subOrders.currentStageId))
+        .where(
+          and(
+            eq(subOrders.orderId, orders.id),
+            eq(subOrders.state, 'active'),
+            this.executorOfCurrent(viewer),
           ),
         ),
-      );
-    return and(eq(orders.status, 'active'), inArray(orders.id, activeStage));
+    );
   }
 
-  private userRefs(): Map<number, UserRef> {
-    return new Map(
+  private summaryBase(order: OrderRow, refs: Refs): Omit<OrderSummary, 'subOrders'> {
+    const templateName =
       this.db
-        .select({ id: users.id, login: users.login, fullName: users.fullName })
-        .from(users)
-        .all()
-        .map((user) => [user.id, user]),
-    );
+        .select({ name: templates.name })
+        .from(templates)
+        .where(eq(templates.id, order.templateId))
+        .get()?.name ?? '';
+    return {
+      id: order.id,
+      number: order.number,
+      systemId: order.systemId,
+      customer: order.customer,
+      state: order.state,
+      template: { id: order.templateId, name: templateName },
+      responsible: refOf(refs.users, order.responsibleId),
+      createdAt: order.createdAt.toISOString(),
+      updatedAt: order.updatedAt.toISOString(),
+    };
   }
 
   private summaries(rows: OrderRow[], viewer: Viewer): OrderSummary[] {
     if (rows.length === 0) return [];
     const ids = rows.map((row) => row.id);
-    const userRefs = this.userRefs();
-    const roleRefs = new Map(
+    const refs = loadRefs(this.db);
+    const statusesById = statusRefs(this.db);
+    const stageById = new Map(
       this.db
-        .select({ id: roles.id, name: roles.name })
-        .from(roles)
+        .select()
+        .from(orderStages)
+        .where(inArray(orderStages.orderId, ids))
         .all()
-        .map((role) => [role.id, role]),
+        .map((stage) => [stage.id, stage]),
     );
-    const templateNames = new Map(
-      this.db
-        .select({ id: templates.id, name: templates.name })
-        .from(templates)
-        .all()
-        .map((template) => [template.id, template.name]),
-    );
-    const stagesByOrder = new Map<number, StageRow[]>();
-    for (const stage of this.db
-      .select()
-      .from(orderStages)
-      .where(inArray(orderStages.orderId, ids))
-      .orderBy(asc(orderStages.position))
-      .all()) {
-      const list = stagesByOrder.get(stage.orderId) ?? [];
-      list.push(stage);
-      stagesByOrder.set(stage.orderId, list);
+    const subs = this.subsOf(this.db, ids);
+    const lastMoveKind = new Map<number, MoveKind>();
+    for (const move of this.movesOf(
+      this.db,
+      subs.filter((sub) => sub.state === 'archived').map((sub) => sub.id),
+    )) {
+      lastMoveKind.set(move.subOrderId, move.kind);
     }
 
-    return rows.map((order) => {
-      const orderStageRows = stagesByOrder.get(order.id) ?? [];
-      const active =
-        order.status === 'active'
-          ? orderStageRows.find((stage) => stage.status === 'active')
-          : undefined;
-      return {
-        id: order.id,
-        number: order.number,
-        customer: order.customer,
-        status: order.status,
-        template: { id: order.templateId, name: templateNames.get(order.templateId) ?? '' },
-        responsible: refOf(userRefs, order.responsibleId),
-        currentStage: active
-          ? {
-              name: active.name,
-              position: active.position,
-              executor: active.executor,
-              executorRole:
-                active.executorRoleId === null
-                  ? null
-                  : (roleRefs.get(active.executorRoleId) ?? null),
-            }
-          : null,
-        stageCount: orderStageRows.length,
-        doneCount: orderStageRows.filter((stage) => stage.status === 'done').length,
-        waitingForMe: active ? isExecutor(viewer, order, active) : false,
-        createdAt: order.createdAt.toISOString(),
-        updatedAt: order.updatedAt.toISOString(),
-      };
-    });
+    return rows.map((order) => ({
+      ...this.summaryBase(order, refs),
+      subOrders: subs
+        .filter((sub) => sub.orderId === order.id)
+        .map((sub) => {
+          const stage = sub.currentStageId === null ? undefined : stageById.get(sub.currentStageId);
+          return {
+            id: sub.id,
+            kind: sub.kind,
+            number: subNumber(order, sub),
+            state: sub.state,
+            stage: stage
+              ? { id: stage.id, name: stage.name, executors: executorsView(stage.executors, refs) }
+              : null,
+            status: sub.statusId === null ? null : (statusesById.get(sub.statusId) ?? null),
+            cancelled: sub.state === 'archived' && lastMoveKind.get(sub.id) === 'cancel',
+            waitingForMe: sub.state === 'active' && isExecutorOf(viewer, order, stage),
+          };
+        }),
+    }));
   }
 }
 

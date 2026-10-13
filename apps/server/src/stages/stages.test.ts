@@ -42,23 +42,38 @@ describe('этапы', () => {
     expect(response.statusCode).toBe(201);
     expect(response.json()).toMatchObject({
       name: 'Счёт',
-      executor: 'role',
-      executorRole: { name: 'Бухгалтер' },
+      executors: { responsible: false, roles: [{ name: 'Бухгалтер' }], users: [] },
+      defaultStatus: null,
       archived: false,
       templates: [],
     });
     expect(response.json().fields).toHaveLength(3);
   });
 
-  it('роль-исполнитель обязательна, название уникально, поля без повторов', async () => {
+  it('исполнитель обязателен, название уникально, поля без повторов', async () => {
     const { t, boss } = await setup();
-    const noRole = await t.app.inject({
+    const nobody = await t.app.inject({
       method: 'POST',
       url: '/api/stages',
       headers: boss,
-      payload: { name: 'Склад', executor: 'role', executorRoleId: null, fields: [] },
+      payload: {
+        name: 'Склад',
+        executors: { responsible: false, roleIds: [], userIds: [] },
+        fields: [],
+      },
     });
-    expect(noRole.json().fields.executorRoleId).toBe('Выберите роль');
+    expect(nobody.json().fields.executors).toBe('Выберите, кто работает на этапе');
+    const ghost = await t.app.inject({
+      method: 'POST',
+      url: '/api/stages',
+      headers: boss,
+      payload: {
+        name: 'Склад',
+        executors: { responsible: false, roleIds: [], userIds: [999] },
+        fields: [],
+      },
+    });
+    expect(ghost.json().fields.executors).toBe('Сотрудник не найден');
 
     await createStage(t, boss, { name: 'Оплата' });
     const duplicate = await createStage(t, boss, { name: 'оплата' });
@@ -100,7 +115,7 @@ describe('этапы', () => {
     });
   });
 
-  it('этап из действующего шаблона нельзя ни удалить, ни отправить в архив', async () => {
+  it('этап из действующей схемы нельзя ни удалить, ни отправить в архив', async () => {
     const { t, boss } = await setup();
     const stage = (await createStage(t, boss, { name: 'Оплата' })).json();
     await createTemplate(t, boss, 'Заказ', [stage.id]);
@@ -146,6 +161,46 @@ describe('этапы', () => {
     });
     expect(restored.json().archived).toBe(false);
     expect((await t.app.inject({ method: 'DELETE', url, headers: boss })).statusCode).toBe(204);
+  });
+
+  it('исполнители — роли и конкретные сотрудники; статус по умолчанию — из справочника', async () => {
+    const { t, boss } = await setup();
+    const sklad = await addUser(t, { login: 'sklad', roles: ['Склад'] });
+    const status = (
+      await t.app.inject({
+        method: 'POST',
+        url: '/api/statuses',
+        headers: boss,
+        payload: { name: 'Готов к отгрузке', color: 'teal' },
+      })
+    ).json();
+    const stage = (
+      await createStage(t, boss, {
+        name: 'Отгрузка',
+        roleName: 'Склад',
+        userIds: [sklad],
+        defaultStatusId: status.id,
+      })
+    ).json();
+    expect(stage.executors).toMatchObject({
+      responsible: false,
+      roles: [{ name: 'Склад' }],
+      users: [{ login: 'sklad' }],
+    });
+    expect(stage.defaultStatus).toMatchObject({ name: 'Готов к отгрузке', color: 'teal' });
+
+    const changed = await t.app.inject({
+      method: 'PATCH',
+      url: `/api/stages/${stage.id}`,
+      headers: boss,
+      payload: { executors: { responsible: true, roleIds: [], userIds: [] } },
+    });
+    expect(changed.json().executors).toEqual({ responsible: true, roles: [], users: [] });
+    const events = (await t.app.inject({ url: '/api/events?group=stage', headers: boss })).json();
+    expect(events.items[0].payload.changes.executor).toEqual({
+      from: 'Склад, Сотрудник sklad',
+      to: 'ответственный по заказу',
+    });
   });
 
   it('роль-исполнителя этапа удалить нельзя', async () => {

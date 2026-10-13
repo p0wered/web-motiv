@@ -1,16 +1,18 @@
-// Шаблоны — последовательности этапов из библиотеки (PLAN.md §3.1, §3.5).
-import type {
-  createTemplateRequestSchema,
-  RoleRef,
-  Template,
-  updateTemplateRequestSchema,
+// Шаблоны схем — этапы из библиотеки и переходы между ними (PLAN.md §3.5, REWORK.md §4.3).
+import {
+  type createTemplateRequestSchema,
+  schemeProblem,
+  type Template,
+  type TemplateStageInput,
+  type updateTemplateRequestSchema,
 } from '@webmotiv/shared';
 import { asc, count, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { AppDb, Tx } from '../db/db.ts';
-import { orders, roles, stages, templates, templateStages } from '../db/schema.ts';
+import { orders, stages, templates, templateStages } from '../db/schema.ts';
 import { recordEvent } from '../events/event-log.ts';
 import { fieldError, HttpError, notFound } from '../http/errors.ts';
+import { executorsView, loadRefs } from '../stages/executors.ts';
 import type { Actor } from '../users/users-service.ts';
 
 type CreateTemplateInput = z.output<typeof createTemplateRequestSchema>;
@@ -31,41 +33,74 @@ function findActiveByName(tx: Tx | AppDb, name: string, exceptId?: number) {
     );
 }
 
-/** Названия этапов по id в заданном порядке; несуществующий или архивный — ошибка формы. */
-function requireActiveStages(tx: Tx, stageIds: number[]): string[] {
+/**
+ * Этапы схемы существуют и не в архиве, переходы складываются в схему (schemeProblem).
+ * Возвращает названия по порядку — для журнала.
+ */
+function requireValidScheme(tx: Tx, input: TemplateStageInput[]): string[] {
+  const ids = input.map((stage) => stage.stageId);
   const found = new Map(
     tx
       .select()
       .from(stages)
-      .where(inArray(stages.id, stageIds))
+      .where(inArray(stages.id, ids))
       .all()
       .map((stage) => [stage.id, stage]),
   );
-  return stageIds.map((id) => {
+  const names = ids.map((id) => {
     const stage = found.get(id);
-    if (!stage) throw fieldError('stageIds', 'Этап не найден — возможно, его удалили');
-    if (stage.archivedAt !== null) throw fieldError('stageIds', `Этап «${stage.name}» в архиве`);
+    if (!stage) throw fieldError('stages', 'Этап не найден — возможно, его удалили');
+    if (stage.archivedAt !== null) throw fieldError('stages', `Этап «${stage.name}» в архиве`);
     return stage.name;
   });
+  const problem = schemeProblem(
+    input.map((stage) => ({ id: stage.stageId, next: stage.next, toArchive: stage.toArchive })),
+    (id) => found.get(id)?.name ?? '',
+  );
+  if (problem) throw fieldError('stages', problem);
+  return names;
 }
 
-function setStages(tx: Tx, templateId: number, stageIds: number[]): void {
+function setStages(tx: Tx, templateId: number, input: TemplateStageInput[]): void {
   tx.delete(templateStages).where(eq(templateStages.templateId, templateId)).run();
   tx.insert(templateStages)
-    .values(stageIds.map((stageId, position) => ({ templateId, stageId, position })))
+    .values(
+      input.map((stage, position) => ({
+        templateId,
+        stageId: stage.stageId,
+        position,
+        next: stage.next,
+        toArchive: stage.toArchive,
+      })),
+    )
     .run();
 }
 
-function stageNamesOf(tx: Tx, templateId: number): string[] {
-  return tx
-    .select({ name: stages.name })
+function stagesOf(db: Tx | AppDb, templateId: number): TemplateStageInput[] {
+  return db
+    .select()
     .from(templateStages)
-    .innerJoin(stages, eq(stages.id, templateStages.stageId))
     .where(eq(templateStages.templateId, templateId))
     .orderBy(asc(templateStages.position))
     .all()
-    .map((stage) => stage.name);
+    .map((row) => ({ stageId: row.stageId, next: row.next, toArchive: row.toArchive }));
 }
+
+/** Схема для журнала: «Счёт → Оплата; Оплата → Закупка | Отгрузка; Закрытие → архив». */
+function schemeText(input: TemplateStageInput[], names: string[]): string[] {
+  const nameOf = new Map(input.map((stage, index) => [stage.stageId, names[index] ?? '']));
+  return input.map((stage) => {
+    const targets = [
+      ...stage.next.map((id) => nameOf.get(id) ?? ''),
+      ...(stage.toArchive ? ['архив'] : []),
+    ];
+    return `${nameOf.get(stage.stageId) ?? ''} → ${targets.join(' | ')}`;
+  });
+}
+
+const sameStages = (a: TemplateStageInput[], b: TemplateStageInput[]) =>
+  JSON.stringify(a.map((s) => [s.stageId, [...s.next].sort(), s.toArchive])) ===
+  JSON.stringify(b.map((s) => [s.stageId, [...s.next].sort(), s.toArchive]));
 
 export class TemplatesService {
   private readonly db: AppDb;
@@ -82,14 +117,14 @@ export class TemplatesService {
   get(id: number): Template {
     const row = this.db.select().from(templates).where(eq(templates.id, id)).get();
     const [template] = row ? this.toTemplates([row]) : [];
-    if (!template) throw notFound('Шаблон не найден');
+    if (!template) throw notFound('Схема не найдена');
     return template;
   }
 
   create(input: CreateTemplateInput, actor: Actor): Template {
     const id = this.db.transaction((tx) => {
-      if (findActiveByName(tx, input.name)) throw fieldError('name', 'Такой шаблон уже есть');
-      const stageNames = requireActiveStages(tx, input.stageIds);
+      if (findActiveByName(tx, input.name)) throw fieldError('name', 'Такая схема уже есть');
+      const names = requireValidScheme(tx, input.stages);
       const now = new Date();
       const template = tx
         .insert(templates)
@@ -101,14 +136,14 @@ export class TemplatesService {
         })
         .returning()
         .get();
-      setStages(tx, template.id, input.stageIds);
+      setStages(tx, template.id, input.stages);
       recordEvent(tx, {
         actorId: actor.id,
         action: 'template.created',
         entityType: 'template',
         entityId: template.id,
         ip: actor.ip,
-        payload: { name: template.name, stages: stageNames },
+        payload: { name: template.name, stages: names, scheme: schemeText(input.stages, names) },
       });
       return template.id;
     });
@@ -118,7 +153,7 @@ export class TemplatesService {
   update(id: number, input: UpdateTemplateInput, actor: Actor): Template {
     this.db.transaction((tx) => {
       const current = tx.select().from(templates).where(eq(templates.id, id)).get();
-      if (!current) throw notFound('Шаблон не найден');
+      if (!current) throw notFound('Схема не найдена');
       const { archived, ...edits } = input;
       const hasEdits = Object.values(edits).some((value) => value !== undefined);
 
@@ -133,13 +168,13 @@ export class TemplatesService {
       }
       if (!hasEdits) return;
       if (current.archivedAt !== null) {
-        throw new HttpError(409, 'Шаблон в архиве — чтобы изменить его, сначала восстановите.');
+        throw new HttpError(409, 'Схема в архиве — чтобы изменить её, сначала восстановите.');
       }
 
       const patch: Partial<typeof templates.$inferInsert> = {};
       const changes: Record<string, unknown> = {};
       if (edits.name !== undefined && edits.name !== current.name) {
-        if (findActiveByName(tx, edits.name, id)) throw fieldError('name', 'Такой шаблон уже есть');
+        if (findActiveByName(tx, edits.name, id)) throw fieldError('name', 'Такая схема уже есть');
         patch.name = edits.name;
         changes.name = { from: current.name, to: edits.name };
       }
@@ -147,20 +182,10 @@ export class TemplatesService {
         patch.description = edits.description;
         changes.description = true;
       }
-      if (edits.stageIds !== undefined) {
-        const before = stageNamesOf(tx, id);
-        const currentIds = tx
-          .select({ id: templateStages.stageId })
-          .from(templateStages)
-          .where(eq(templateStages.templateId, id))
-          .orderBy(asc(templateStages.position))
-          .all()
-          .map((row) => row.id);
-        if (currentIds.join() !== edits.stageIds.join()) {
-          const after = requireActiveStages(tx, edits.stageIds);
-          setStages(tx, id, edits.stageIds);
-          changes.stages = { from: before, to: after };
-        }
+      if (edits.stages !== undefined && !sameStages(stagesOf(tx, id), edits.stages)) {
+        const names = requireValidScheme(tx, edits.stages);
+        setStages(tx, id, edits.stages);
+        changes.stages = { to: names, scheme: schemeText(edits.stages, names) };
       }
       if (Object.keys(patch).length === 0 && changes.stages === undefined) return;
 
@@ -180,21 +205,18 @@ export class TemplatesService {
     return this.get(id);
   }
 
-  /** Удалить можно только шаблон, по которому ещё нет заказов. */
+  /** Удалить можно только схему, по которой ещё нет заказов. */
   delete(id: number, actor: Actor): void {
     this.db.transaction((tx) => {
       const template = tx.select().from(templates).where(eq(templates.id, id)).get();
-      if (!template) throw notFound('Шаблон не найден');
+      if (!template) throw notFound('Схема не найдена');
       const used =
         tx.select({ count: count() }).from(orders).where(eq(orders.templateId, id)).get()?.count ??
         0;
       if (used > 0) {
-        throw new HttpError(
-          409,
-          'По шаблону уже есть заказы — его можно только отправить в архив.',
-        );
+        throw new HttpError(409, 'По схеме уже есть заказы — её можно только отправить в архив.');
       }
-      // Этапы шаблона удаляются каскадом; сами этапы остаются в библиотеке.
+      // Этапы схемы удаляются каскадом; сами этапы остаются в библиотеке.
       tx.delete(templates).where(eq(templates.id, id)).run();
       recordEvent(tx, {
         actorId: actor.id,
@@ -212,10 +234,10 @@ export class TemplatesService {
       if (findActiveByName(tx, template.name, template.id)) {
         throw new HttpError(
           409,
-          `Уже есть действующий шаблон «${template.name}» — переименуйте один из них.`,
+          `Уже есть действующая схема «${template.name}» — переименуйте одну из них.`,
         );
       }
-      // Пока шаблон лежал в архиве, его этапы могли тоже уйти в архив.
+      // Пока схема лежала в архиве, её этапы могли тоже уйти в архив.
       const archivedStages = tx
         .select({ name: stages.name, archivedAt: stages.archivedAt })
         .from(templateStages)
@@ -226,7 +248,7 @@ export class TemplatesService {
       if (archivedStages.length > 0) {
         throw new HttpError(
           409,
-          `В шаблоне есть архивные этапы: ${archivedStages.map((s) => `«${s.name}»`).join(', ')}. ` +
+          `В схеме есть архивные этапы: ${archivedStages.map((s) => `«${s.name}»`).join(', ')}. ` +
             'Сначала восстановите их.',
         );
       }
@@ -247,33 +269,25 @@ export class TemplatesService {
   }
 
   private toTemplates(rows: TemplateRow[]): Template[] {
-    const roleNames = new Map<number, RoleRef>(
-      this.db
-        .select({ id: roles.id, name: roles.name })
-        .from(roles)
-        .all()
-        .map((role) => [role.id, role]),
-    );
+    const refs = loadRefs(this.db);
     const stagesByTemplate = new Map<number, Template['stages']>();
     for (const row of this.db
-      .select({ templateId: templateStages.templateId, stage: stages })
+      .select({ link: templateStages, stage: stages })
       .from(templateStages)
       .innerJoin(stages, eq(stages.id, templateStages.stageId))
       .orderBy(asc(templateStages.templateId), asc(templateStages.position))
       .all()) {
-      const list = stagesByTemplate.get(row.templateId) ?? [];
+      const list = stagesByTemplate.get(row.link.templateId) ?? [];
       list.push({
         id: row.stage.id,
         name: row.stage.name,
-        executor: row.stage.executor,
-        executorRole:
-          row.stage.executorRoleId === null
-            ? null
-            : (roleNames.get(row.stage.executorRoleId) ?? null),
+        executors: executorsView(row.stage.executors, refs),
         fieldCount: row.stage.fields.length,
         archived: row.stage.archivedAt !== null,
+        next: row.link.next,
+        toArchive: row.link.toArchive,
       });
-      stagesByTemplate.set(row.templateId, list);
+      stagesByTemplate.set(row.link.templateId, list);
     }
     const orderCounts = new Map(
       this.db

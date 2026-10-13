@@ -28,18 +28,34 @@ export const EVENT_ACTIONS = [
   'order.created',
   'order.updated',
   'order.stage_saved',
-  'order.stage_completed',
-  'order.completed',
   'order.cancelled',
   'order.file_uploaded',
   'order.file_deleted',
   'order.file_downloaded',
+  'order.started',
+  'order.draft_deleted',
+  'order.moved',
+  'order.sub_order_created',
+  'order.status_changed',
+  'status.created',
+  'status.updated',
+  'status.archived',
+  'status.restored',
+  'status.deleted',
 ] as const;
 
 export type EventAction = (typeof EVENT_ACTIONS)[number];
 
 /** Группы для фильтра журнала: по первой части действия. */
-export const EVENT_GROUPS = ['auth', 'user', 'role', 'stage', 'template', 'order'] as const;
+export const EVENT_GROUPS = [
+  'auth',
+  'user',
+  'role',
+  'stage',
+  'template',
+  'status',
+  'order',
+] as const;
 export type EventGroup = (typeof EVENT_GROUPS)[number];
 
 export const eventSchema = z.object({

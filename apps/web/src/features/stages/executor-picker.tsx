@@ -1,85 +1,104 @@
-import type { StageExecutor } from '@webmotiv/shared';
+import type { ExecutorsView, StageExecutors } from '@webmotiv/shared';
+import { useDirectory } from '../../api/orders.ts';
 import { useRoles } from '../../api/roles.ts';
-import { Radio } from '../../components/radio.tsx';
-import { Select } from '../../components/select.tsx';
+import { Checkbox, CHECKLIST } from '../../components/checkbox.tsx';
 import { LoadError, Loading } from '../../components/status.tsx';
-import { Field } from '../../components/ui.tsx';
-
-export interface ExecutorValue {
-  executor: StageExecutor;
-  executorRoleId: number | null;
-}
+import { shortName } from '../../lib/format.ts';
 
 interface ExecutorPickerProps {
-  value: ExecutorValue;
-  onChange: (value: ExecutorValue) => void;
+  value: StageExecutors;
+  onChange: (value: StageExecutors) => void;
   error?: string | undefined;
-  name: string;
 }
 
-/** Кто заполняет этап (PLAN.md §3.3): ответственный по заказу или сотрудник с ролью. */
-export function ExecutorPicker({ value, onChange, error, name }: ExecutorPickerProps) {
+const toggle = (ids: number[], id: number, on: boolean) =>
+  on ? [...ids, id] : ids.filter((item) => item !== id);
+
+/**
+ * Кто работает на этапе (REWORK.md §4.5): ответственный по заказу, сотрудники с ролями и
+ * конкретные сотрудники — в любом сочетании.
+ */
+export function ExecutorPicker({ value, onChange, error }: ExecutorPickerProps) {
   const roles = useRoles();
-  const roleOptions = (roles.data ?? []).map((role) => ({
-    value: String(role.id),
-    label: role.name,
-  }));
+  const users = useDirectory();
+  const query = roles.isPending || users.isPending ? null : (roles.error ?? users.error);
 
   return (
-    <div className="flex flex-col gap-2">
-      <div role="radiogroup" aria-label="Исполнитель" className="-m-1.5 flex flex-col">
-        <Radio
-          name={name}
-          checked={value.executor === 'responsible'}
-          onSelect={() => onChange({ executor: 'responsible', executorRoleId: null })}
+    <div className="flex flex-col gap-4">
+      <div className={CHECKLIST}>
+        <Checkbox
+          checked={value.responsible}
+          onChange={(responsible) => onChange({ ...value, responsible })}
           label="Ответственный по заказу"
           description="Тот, кто ведёт заказ, — обычно первый и последний этапы"
         />
-        <Radio
-          name={name}
-          checked={value.executor === 'role'}
-          onSelect={() =>
-            onChange({
-              executor: 'role',
-              executorRoleId: value.executorRoleId ?? roles.data?.[0]?.id ?? null,
-            })
-          }
-          label="Сотрудник с ролью"
-          description="Любой сотрудник с выбранной ролью"
-        />
       </div>
-      {value.executor === 'role' && (
-        <div className="pl-7">
-          {roles.isPending && <Loading />}
-          {roles.isError && <LoadError error={roles.error} onRetry={() => void roles.refetch()} />}
-          {roles.data && (
-            <Field label="Роль" error={error}>
-              {({ id, describedBy, invalid }) => (
-                <Select
-                  id={id}
-                  value={value.executorRoleId === null ? '' : String(value.executorRoleId)}
-                  options={roleOptions}
-                  onChange={(roleId) =>
-                    onChange({ executor: 'role', executorRoleId: Number(roleId) })
-                  }
-                  aria-describedby={describedBy}
-                  aria-invalid={invalid}
-                />
-              )}
-            </Field>
-          )}
-        </div>
+      {(roles.isPending || users.isPending) && <Loading />}
+      {query && (
+        <LoadError
+          error={query}
+          onRetry={() => {
+            void roles.refetch();
+            void users.refetch();
+          }}
+        />
       )}
+      {roles.data && roles.data.length > 0 && (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 px-1 text-[13px] text-subtle">Роли</legend>
+          <div className={CHECKLIST}>
+            {roles.data.map((role) => (
+              <Checkbox
+                key={role.id}
+                checked={value.roleIds.includes(role.id)}
+                onChange={(on) =>
+                  onChange({ ...value, roleIds: toggle(value.roleIds, role.id, on) })
+                }
+                label={role.name}
+              />
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {users.data && (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 px-1 text-[13px] text-subtle">Сотрудники</legend>
+          <div className={CHECKLIST}>
+            {users.data
+              .filter((user) => user.isActive || value.userIds.includes(user.id))
+              .map((user) => (
+                <Checkbox
+                  key={user.id}
+                  checked={value.userIds.includes(user.id)}
+                  onChange={(on) =>
+                    onChange({ ...value, userIds: toggle(value.userIds, user.id, on) })
+                  }
+                  label={user.fullName}
+                  description={user.isActive ? undefined : 'Заблокирован'}
+                />
+              ))}
+          </div>
+        </fieldset>
+      )}
+      {error && <p className="px-1 text-[13px] text-danger">{error}</p>}
     </div>
   );
 }
 
-/** Подпись исполнителя для списков. */
-export function executorLabel(stage: {
-  executor: StageExecutor;
-  executorRole: { name: string } | null;
-}): string {
-  return stage.executor === 'responsible'
-    ? 'Ответственный'
-    : (stage.executorRole?.name ?? 'Роль удалена');
+/** Исполнители из ответа сервера — в форму. */
+export const executorsValue = (view: ExecutorsView): StageExecutors => ({
+  responsible: view.responsible,
+  roleIds: view.roles.map((role) => role.id),
+  userIds: view.users.map((user) => user.id),
+});
+
+/** Подпись исполнителей для списков: «Ответственный, Бухгалтер, Петрова А. С.». */
+export function executorsLabel(view: ExecutorsView): string {
+  return (
+    [
+      ...(view.responsible ? ['Ответственный'] : []),
+      ...view.roles.map((role) => role.name),
+      ...view.users.map((user) => shortName(user.fullName)),
+    ].join(', ') || 'Никто'
+  );
 }

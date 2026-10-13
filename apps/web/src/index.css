@@ -67,6 +67,105 @@
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
+/*
+ * Цвета статусов подзаказов (REWORK.md §4.6): приглушённые метки — фон, текст и точка.
+ * Метка берёт цвет из data-status (см. features/statuses/status-badge.tsx).
+ */
+:root {
+  --st-gray-bg: #f1f1f3;
+  --st-gray-fg: #52525b;
+  --st-gray-dot: #a1a1aa;
+  --st-blue-bg: #eef3fe;
+  --st-blue-fg: #1d4ed8;
+  --st-blue-dot: #3b82f6;
+  --st-green-bg: #e8f6e9;
+  --st-green-fg: #1b7a1f;
+  --st-green-dot: #22a527;
+  --st-yellow-bg: #fcf4d6;
+  --st-yellow-fg: #855d00;
+  --st-yellow-dot: #e0a800;
+  --st-orange-bg: #fff0e4;
+  --st-orange-fg: #ad4e0a;
+  --st-orange-dot: #f07a1a;
+  --st-red-bg: #fdefee;
+  --st-red-fg: #c0261a;
+  --st-red-dot: #e5483a;
+  --st-purple-bg: #f3eefe;
+  --st-purple-fg: #6a3ccc;
+  --st-purple-dot: #8b5cf6;
+  --st-teal-bg: #e4f5f3;
+  --st-teal-fg: #0f746c;
+  --st-teal-dot: #14a89a;
+}
+
+.dark {
+  --st-gray-bg: #26262b;
+  --st-gray-fg: #b4b4bd;
+  --st-gray-dot: #8c8c96;
+  --st-blue-bg: #172036;
+  --st-blue-fg: #8db0ff;
+  --st-blue-dot: #4f80f0;
+  --st-green-bg: #15261a;
+  --st-green-fg: #74c876;
+  --st-green-dot: #3fae40;
+  --st-yellow-bg: #2b2410;
+  --st-yellow-fg: #e3c15a;
+  --st-yellow-dot: #d4a91c;
+  --st-orange-bg: #2e1d10;
+  --st-orange-fg: #f2a065;
+  --st-orange-dot: #e57a2c;
+  --st-red-bg: #2a1614;
+  --st-red-fg: #ff8a80;
+  --st-red-dot: #f0574b;
+  --st-purple-bg: #231a38;
+  --st-purple-fg: #b69cf5;
+  --st-purple-dot: #9a72f0;
+  --st-teal-bg: #0f2624;
+  --st-teal-fg: #5ccfc4;
+  --st-teal-dot: #22b3a5;
+}
+
+[data-status='gray'] {
+  --st-bg: var(--st-gray-bg);
+  --st-fg: var(--st-gray-fg);
+  --st-dot: var(--st-gray-dot);
+}
+[data-status='blue'] {
+  --st-bg: var(--st-blue-bg);
+  --st-fg: var(--st-blue-fg);
+  --st-dot: var(--st-blue-dot);
+}
+[data-status='green'] {
+  --st-bg: var(--st-green-bg);
+  --st-fg: var(--st-green-fg);
+  --st-dot: var(--st-green-dot);
+}
+[data-status='yellow'] {
+  --st-bg: var(--st-yellow-bg);
+  --st-fg: var(--st-yellow-fg);
+  --st-dot: var(--st-yellow-dot);
+}
+[data-status='orange'] {
+  --st-bg: var(--st-orange-bg);
+  --st-fg: var(--st-orange-fg);
+  --st-dot: var(--st-orange-dot);
+}
+[data-status='red'] {
+  --st-bg: var(--st-red-bg);
+  --st-fg: var(--st-red-fg);
+  --st-dot: var(--st-red-dot);
+}
+[data-status='purple'] {
+  --st-bg: var(--st-purple-bg);
+  --st-fg: var(--st-purple-fg);
+  --st-dot: var(--st-purple-dot);
+}
+[data-status='teal'] {
+  --st-bg: var(--st-teal-bg);
+  --st-fg: var(--st-teal-fg);
+  --st-dot: var(--st-teal-dot);
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);

@@ -19,9 +19,9 @@ export function OrderNewPage() {
   const create = useCreateOrder();
   const active = templates.data?.filter((template) => !template.archived) ?? [];
   const [templateId, setTemplateId] = useState<number | null>(null);
-  const [form, setForm] = useState({ customer: '', comment: '' });
+  const [form, setForm] = useState({ number: '', customer: '', comment: '' });
   const errors = isApiError(create.error, 422) ? create.error.fields : {};
-  // Один шаблон — выбирать нечего.
+  // Одна схема — выбирать нечего.
   const chosen = templateId ?? (active.length === 1 ? (active[0]?.id ?? null) : null);
 
   const submit = (event: FormEvent) => {
@@ -36,15 +36,26 @@ export function OrderNewPage() {
   return (
     <Page title="Новый заказ" width="narrow" back={{ to: '/orders', label: 'Заказы' }}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-8">
-        <Section title="Покупатель">
+        <Section title="Заказ">
           <div className="flex flex-col gap-4">
+            <Field label="Номер" error={errors.number}>
+              {({ id, describedBy, invalid }) => (
+                <TextInput
+                  id={id}
+                  value={form.number}
+                  onChange={(event) => setForm({ ...form, number: event.target.value })}
+                  autoFocus
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                />
+              )}
+            </Field>
             <Field label="Покупатель" error={errors.customer}>
               {({ id, describedBy, invalid }) => (
                 <TextInput
                   id={id}
                   value={form.customer}
                   onChange={(event) => setForm({ ...form, customer: event.target.value })}
-                  autoFocus
                   aria-describedby={describedBy}
                   aria-invalid={invalid}
                 />
@@ -62,7 +73,7 @@ export function OrderNewPage() {
           </div>
         </Section>
         <Section
-          title="Шаблон"
+          title="Схема"
           description="По каким этапам пойдёт заказ"
           bar={
             <SaveBar
@@ -73,8 +84,8 @@ export function OrderNewPage() {
                   ? create.error.message
                   : undefined)
               }
-              submitLabel="Создать заказ"
-              message="Вы станете ответственным за заказ"
+              submitLabel="Создать черновик"
+              message="Черновик видите только вы — запустите его, когда всё готово"
               icon={Plus}
               onReset={() => navigate('/orders')}
             />
@@ -85,13 +96,11 @@ export function OrderNewPage() {
             <LoadError error={templates.error} onRetry={() => void templates.refetch()} />
           )}
           {templates.data && active.length === 0 && (
-            <p className="text-[13px] text-subtle">
-              Шаблонов нет — их создают в разделе «Шаблоны».
-            </p>
+            <p className="text-[13px] text-subtle">Схем нет — их создают в разделе «Схемы».</p>
           )}
           {/* Пустой список не рендерим: его отрицательный отступ съел бы низ карточки. */}
           {active.length > 0 && (
-            <div role="radiogroup" aria-label="Шаблон" className="-m-1.5 flex flex-col">
+            <div role="radiogroup" aria-label="Схема" className="-m-1.5 flex flex-col">
               {active.map((template) => (
                 <Radio
                   key={template.id}

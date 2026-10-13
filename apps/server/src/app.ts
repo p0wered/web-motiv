@@ -10,6 +10,7 @@ import { registerEventsRoutes } from './api/events-routes.ts';
 import { registerOrdersRoutes } from './api/orders-routes.ts';
 import { registerRolesRoutes } from './api/roles-routes.ts';
 import { registerStagesRoutes } from './api/stages-routes.ts';
+import { registerStatusesRoutes } from './api/statuses-routes.ts';
 import { registerTemplatesRoutes } from './api/templates-routes.ts';
 import { registerUsersRoutes } from './api/users-routes.ts';
 import { registerAccessControl } from './auth/access.ts';
@@ -25,6 +26,7 @@ import { OrdersService } from './orders/orders-service.ts';
 import { dataPaths } from './paths.ts';
 import { RolesService } from './roles/roles-service.ts';
 import { StagesService } from './stages/stages-service.ts';
+import { StatusesService } from './statuses/statuses-service.ts';
 import { TemplatesService } from './templates/templates-service.ts';
 import { UsersService } from './users/users-service.ts';
 
@@ -99,10 +101,12 @@ export async function buildApp(config: AppConfig, deps: AppDeps): Promise<Fastif
       registerRolesRoutes(api, new RolesService(deps.db));
       registerStagesRoutes(api, new StagesService(deps.db));
       registerTemplatesRoutes(api, new TemplatesService(deps.db));
+      registerStatusesRoutes(api, new StatusesService(deps.db));
+      const orders = new OrdersService(deps.db);
       registerOrdersRoutes(
         api,
-        new OrdersService(deps.db),
-        new FilesService(deps.db, dataPaths(config.dataDir)),
+        orders,
+        new FilesService(deps.db, dataPaths(config.dataDir), orders),
       );
       registerEventsRoutes(api, deps.db);
     },

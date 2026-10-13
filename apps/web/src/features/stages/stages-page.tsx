@@ -3,13 +3,12 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useStages } from '../../api/stages.ts';
-import { Badge } from '../../components/badge.tsx';
 import { buttonClasses } from '../../components/button.tsx';
 import { Page } from '../../components/page.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { EmptyState, LoadError, Loading } from '../../components/status.tsx';
 import { type Column, Table } from '../../components/table.tsx';
-import { executorLabel } from './executor-picker.tsx';
+import { executorsLabel } from './executor-picker.tsx';
 import { FIELD_TYPE_ICONS } from './field-types.ts';
 
 const COLUMNS: Column<Stage>[] = [
@@ -28,12 +27,12 @@ const COLUMNS: Column<Stage>[] = [
   },
   {
     id: 'executor',
-    header: 'Исполнитель',
+    header: 'Исполнители',
     width: 'minmax(150px, 1fr)',
     cell: (stage) => (
-      <Badge tone={stage.executor === 'responsible' ? 'accent' : 'neutral'}>
-        {executorLabel(stage)}
-      </Badge>
+      <span className="line-clamp-2 text-[13px] text-muted" title={executorsLabel(stage.executors)}>
+        {executorsLabel(stage.executors)}
+      </span>
     ),
   },
   {
@@ -59,7 +58,7 @@ const COLUMNS: Column<Stage>[] = [
   },
   {
     id: 'templates',
-    header: 'В шаблонах',
+    header: 'В схемах',
     width: 'minmax(180px, 2fr)',
     cell: (stage) => (
       <span className="line-clamp-2 text-[13px] text-muted">

@@ -12,7 +12,7 @@ import { TextArea } from '../../components/textarea.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
 import { formatDateTime } from '../../lib/format.ts';
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+export function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-xs text-subtle">{label}</dt>
@@ -23,7 +23,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 type DialogKind = 'header' | 'responsible' | 'cancel' | null;
 
-/** Шапка заказа и действия с ним: правка, смена ответственного, отмена. */
+/** Шапка заказа и общие действия: правка, смена ответственного, отмена всего заказа. */
 export function OrderInfo({ order, users }: { order: Order; users: DirectoryUser[] }) {
   const [dialog, setDialog] = useState<DialogKind>(null);
   return (
@@ -38,22 +38,21 @@ export function OrderInfo({ order, users }: { order: Order; users: DirectoryUser
       }
     >
       <dl className="flex flex-col gap-3">
-        <Row label="Покупатель">{order.customer}</Row>
+        <InfoRow label="Номер">{order.number}</InfoRow>
+        <InfoRow label="Системный ID">
+          {order.systemId ?? <span className="text-subtle">появится при запуске</span>}
+        </InfoRow>
+        <InfoRow label="Покупатель">{order.customer}</InfoRow>
         {order.comment && (
-          <Row label="Комментарий">
+          <InfoRow label="Комментарий">
             <span className="whitespace-pre-wrap">{order.comment}</span>
-          </Row>
+          </InfoRow>
         )}
-        <Row label="Ответственный">{order.responsible.fullName}</Row>
-        <Row label="Шаблон">{order.template.name}</Row>
-        <Row label="Создан">
+        <InfoRow label="Ответственный">{order.responsible.fullName}</InfoRow>
+        <InfoRow label="Схема">{order.template.name}</InfoRow>
+        <InfoRow label="Создан">
           {formatDateTime(order.createdAt)} · {order.createdBy.fullName}
-        </Row>
-        {order.completedAt && (
-          <Row label={order.status === 'cancelled' ? 'Отменён' : 'Завершён'}>
-            {formatDateTime(order.completedAt)}
-          </Row>
-        )}
+        </InfoRow>
       </dl>
       {order.canManage && (
         <div className="mt-4 flex flex-wrap gap-2">
@@ -76,7 +75,11 @@ export function OrderInfo({ order, users }: { order: Order; users: DirectoryUser
 
 function HeaderDialog({ order, onClose }: { order: Order; onClose: () => void }) {
   const update = useUpdateOrder(order.id);
-  const [form, setForm] = useState({ customer: order.customer, comment: order.comment });
+  const [form, setForm] = useState({
+    number: order.number,
+    customer: order.customer,
+    comment: order.comment,
+  });
   const errors = isApiError(update.error, 422) ? update.error.fields : {};
   return (
     <Dialog
@@ -99,6 +102,23 @@ function HeaderDialog({ order, onClose }: { order: Order; onClose: () => void })
       }
     >
       <div className="flex flex-col gap-4">
+        <Field
+          label="Номер"
+          error={errors.number}
+          hint={
+            order.subOrders.length > 1 ? 'Номера подзаказов поменяются вместе с ним' : undefined
+          }
+        >
+          {({ id, describedBy, invalid }) => (
+            <TextInput
+              id={id}
+              value={form.number}
+              onChange={(event) => setForm({ ...form, number: event.target.value })}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+            />
+          )}
+        </Field>
         <Field label="Покупатель" error={errors.customer}>
           {({ id, describedBy, invalid }) => (
             <TextInput
@@ -143,7 +163,7 @@ function ResponsibleDialog({
       open
       onClose={onClose}
       title="Сменить ответственного"
-      description="Ответственный ведёт заказ и заполняет его этапы с исполнителем «ответственный по заказу»."
+      description="Ответственный ведёт заказ: может работать на любом его этапе."
       actions={
         <>
           <Button onClick={onClose}>Отмена</Button>
@@ -179,15 +199,30 @@ function ResponsibleDialog({
   );
 }
 
-function CancelDialog({ order, onClose }: { order: Order; onClose: () => void }) {
+/** Отмена: весь заказ или (из блока подзаказа) один подзаказ. */
+export function CancelDialog({
+  order,
+  subOrderId,
+  onClose,
+}: {
+  order: Order;
+  subOrderId?: number;
+  onClose: () => void;
+}) {
   const cancel = useCancelOrder(order.id);
   const [reason, setReason] = useState('');
+  const sub = order.subOrders.find((item) => item.id === subOrderId);
+  const active = order.subOrders.filter((item) => item.state === 'active');
   return (
     <Dialog
       open
       onClose={onClose}
-      title={`Отменить заказ ${order.number}?`}
-      description="Отменённый заказ остаётся в истории, но заполнять его этапы будет нельзя."
+      title={sub ? `Отменить подзаказ ${sub.number}?` : `Отменить заказ ${order.number}?`}
+      description={
+        sub || active.length <= 1
+          ? 'Подзаказ уйдёт в архив со статусом «Отменён». Вернуть его сможет сотрудник с правом.'
+          : `В архив со статусом «Отменён» уйдут все подзаказы в работе: ${active.map((item) => item.number).join(', ')}.`
+      }
       actions={
         <>
           <Button onClick={onClose}>Не отменять</Button>
@@ -195,10 +230,13 @@ function CancelDialog({ order, onClose }: { order: Order; onClose: () => void })
             variant="danger-soft"
             disabled={cancel.isPending}
             onClick={() =>
-              cancel.mutate({ version: order.version, reason }, { onSuccess: onClose })
+              cancel.mutate(
+                { version: order.version, reason, ...(sub ? { subOrderId: sub.id } : {}) },
+                { onSuccess: onClose },
+              )
             }
           >
-            Отменить заказ
+            Отменить
           </Button>
         </>
       }

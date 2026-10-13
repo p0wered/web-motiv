@@ -1,21 +1,49 @@
-import type { OrderSummary } from '@webmotiv/shared';
+import type { OrderSummary, SubOrderSummary } from '@webmotiv/shared';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { Badge } from '../../components/badge.tsx';
 import { Button } from '../../components/button.tsx';
 import { EmptyState, LoadError, Loading } from '../../components/status.tsx';
 import { type Column, Table } from '../../components/table.tsx';
 import { formatDateTime, shortName } from '../../lib/format.ts';
-import { executorLabel } from '../stages/executor-picker.tsx';
-import { OrderStatusBadge } from './order-status.tsx';
+import { executorsLabel } from '../stages/executor-picker.tsx';
+import { StatusBadge } from '../statuses/status-badge.tsx';
+import { SubOrderStateBadge } from './order-status.tsx';
+
+/** Где подзаказ: этап с исполнителями или его положение (черновик, архив, отменён). */
+function SubPlace({ order, sub }: { order: OrderSummary; sub: SubOrderSummary }) {
+  if (!sub.stage) return <SubOrderStateBadge sub={sub} />;
+  const executors =
+    sub.stage.executors.responsible &&
+    sub.stage.executors.roles.length === 0 &&
+    sub.stage.executors.users.length === 0
+      ? shortName(order.responsible.fullName)
+      : executorsLabel(sub.stage.executors);
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="min-w-0 truncate" title={`${sub.stage.name} · ${executors}`}>
+        {sub.stage.name}
+        <span className="text-[13px] text-subtle"> · {executors}</span>
+      </span>
+      {sub.waitingForMe && <Badge tone="accent">Ваш</Badge>}
+    </span>
+  );
+}
+
+/** У заказа с подзаказами — строка на каждый: номер, этап, статус. */
+const lines = (order: OrderSummary) => order.subOrders;
+const several = (order: OrderSummary) => order.subOrders.length > 1;
 
 const COLUMNS: Column<OrderSummary>[] = [
   {
     id: 'order',
     header: 'Заказ',
-    width: 'minmax(220px, 2fr)',
+    width: 'minmax(200px, 2fr)',
     cell: (order) => (
       <span className="block min-w-0">
-        <span className="tabular block font-medium">{order.number}</span>
+        <span className="flex items-baseline gap-2">
+          <span className="tabular font-medium">{order.number}</span>
+          {order.systemId && <span className="tabular text-xs text-subtle">{order.systemId}</span>}
+        </span>
         <span className="block truncate text-[13px] text-subtle">{order.customer}</span>
       </span>
     ),
@@ -23,29 +51,42 @@ const COLUMNS: Column<OrderSummary>[] = [
   {
     id: 'stage',
     header: 'Этап',
-    width: 'minmax(220px, 2fr)',
-    cell: (order) =>
-      order.currentStage ? (
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0">
-            <span className="block truncate">{order.currentStage.name}</span>
-            <span className="tabular block text-[13px] text-subtle">
-              {order.currentStage.position + 1} из {order.stageCount} ·{' '}
-              {order.currentStage.executor === 'responsible'
-                ? shortName(order.responsible.fullName)
-                : executorLabel(order.currentStage)}
-            </span>
+    width: 'minmax(240px, 3fr)',
+    cell: (order) => (
+      <span className="flex flex-col gap-1">
+        {lines(order).map((sub) => (
+          <span key={sub.id} className="flex h-6 min-w-0 items-center gap-2">
+            {several(order) && (
+              <span className="tabular w-20 shrink-0 text-[13px] text-muted">{sub.number}</span>
+            )}
+            <SubPlace order={order} sub={sub} />
           </span>
-          {order.waitingForMe && <Badge tone="accent">Ваш этап</Badge>}
-        </span>
-      ) : (
-        <OrderStatusBadge status={order.status} />
-      ),
+        ))}
+      </span>
+    ),
+  },
+  {
+    id: 'status',
+    header: 'Статус',
+    width: 'minmax(140px, 1fr)',
+    cell: (order) => (
+      <span className="flex flex-col gap-1">
+        {lines(order).map((sub) => (
+          <span key={sub.id} className="flex h-6 min-w-0 items-center">
+            {sub.status ? (
+              <StatusBadge status={sub.status} />
+            ) : (
+              <span className="text-subtle">—</span>
+            )}
+          </span>
+        ))}
+      </span>
+    ),
   },
   {
     id: 'responsible',
     header: 'Ответственный',
-    width: 'minmax(150px, 1fr)',
+    width: 'minmax(140px, 1fr)',
     cell: (order) => (
       <span className="block truncate text-[13px]" title={order.responsible.fullName}>
         {shortName(order.responsible.fullName)}
@@ -55,7 +96,7 @@ const COLUMNS: Column<OrderSummary>[] = [
   {
     id: 'updated',
     header: 'Изменён',
-    width: '150px',
+    width: '140px',
     cell: (order) => (
       <span className="text-[13px] text-muted">{formatDateTime(order.updatedAt)}</span>
     ),

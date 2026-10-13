@@ -6,7 +6,7 @@ import {
   type Role,
   type updateRoleRequestSchema,
 } from '@webmotiv/shared';
-import { asc, count, eq } from 'drizzle-orm';
+import { asc, count, eq, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { keepingAnAdmin } from '../auth/admins.ts';
 import { assertCanGrantPermissions, assertCanGrantRole } from '../auth/grants.ts';
@@ -49,14 +49,12 @@ export class RolesService {
         .all()
         .map((row) => [row.roleId, row.count]),
     );
-    const stageCounts = new Map(
-      this.db
-        .select({ roleId: stages.executorRoleId, count: count() })
-        .from(stages)
-        .groupBy(stages.executorRoleId)
-        .all()
-        .map((row) => [row.roleId, row.count]),
-    );
+    const stageCounts = new Map<number, number>();
+    for (const stage of this.db.select({ executors: stages.executors }).from(stages).all()) {
+      for (const roleId of stage.executors.roleIds) {
+        stageCounts.set(roleId, (stageCounts.get(roleId) ?? 0) + 1);
+      }
+    }
     return this.db
       .select()
       .from(roles)
@@ -151,13 +149,16 @@ export class RolesService {
     this.db.transaction((tx) => {
       const role = tx.select().from(roles).where(eq(roles.id, id)).get();
       if (!role) throw notFound('Роль не найдена');
+      // Роль — исполнитель в библиотеке этапов или в снимке схемы какого-нибудь заказа.
+      const mentions = (column: typeof stages.executors | typeof orderStages.executors) =>
+        sql`EXISTS (SELECT 1 FROM json_each(${column}, '$.roleIds') WHERE value = ${id})`;
       const usedInStages =
-        (tx.select({ count: count() }).from(stages).where(eq(stages.executorRoleId, id)).get()
+        (tx.select({ count: count() }).from(stages).where(mentions(stages.executors)).get()
           ?.count ?? 0) +
         (tx
           .select({ count: count() })
           .from(orderStages)
-          .where(eq(orderStages.executorRoleId, id))
+          .where(mentions(orderStages.executors))
           .get()?.count ?? 0);
       assertCanGrantRole(actor.permissions, role);
       if (usedInStages > 0) {

@@ -19,16 +19,23 @@ import { LoadError, Loading } from '../../components/status.tsx';
 import { TextArea } from '../../components/textarea.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
 import { ArchiveSection } from '../catalog/archive-section.tsx';
-import { TemplateStagesEditor } from './template-stages-editor.tsx';
+import {
+  rowsFromTemplate,
+  rowsProblem,
+  rowsToInput,
+  type SchemeRow,
+  TemplateStagesEditor,
+} from './template-stages-editor.tsx';
 
-const BACK = { to: '/templates', label: 'Шаблоны' };
+const BACK = { to: '/templates', label: 'Схемы' };
 
 const barError = (error: Error | null) =>
   !error ? undefined : isApiError(error, 422) ? 'Проверьте выделенные поля.' : error.message;
 
 const formErrors = (error: Error | null) => (isApiError(error, 422) ? error.fields : {});
 
-const STAGES_DESCRIPTION = 'Заказ проходит этапы строго по порядку';
+const STAGES_DESCRIPTION =
+  'По порядку — как обычно идёт заказ. Где путь разветвляется, укажите, куда можно перейти дальше';
 
 interface Info {
   name: string;
@@ -88,22 +95,22 @@ export function TemplateNewPage() {
   const navigate = useNavigate();
   const create = useCreateTemplate();
   const [info, setInfo] = useState<Info>({ name: '', description: '' });
-  const [stageIds, setStageIds] = useState<number[]>([]);
+  const [rows, setRows] = useState<SchemeRow[]>([]);
   const errors = formErrors(create.error);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (create.isPending) return;
     create.mutate(
-      { ...info, stageIds },
+      { ...info, stages: rowsToInput(rows) },
       { onSuccess: (template) => navigate(`/templates/${template.id}`, { replace: true }) },
     );
   };
 
   return (
-    <Page title="Новый шаблон" width="narrow" back={BACK}>
+    <Page title="Новая схема" width="narrow" back={BACK}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-8">
-        <Section title="Шаблон">
+        <Section title="Схема">
           <InfoFields value={info} onChange={setInfo} errors={errors} autoFocus />
         </Section>
         <Section
@@ -112,18 +119,16 @@ export function TemplateNewPage() {
           bar={
             <SaveBar
               open
-              error={errors.stageIds ?? barError(create.error)}
-              submitLabel="Создать шаблон"
-              message="По шаблону можно будет создавать заказы"
+              error={errors.stages ?? barError(create.error)}
+              submitLabel="Создать схему"
+              message="По схеме можно будет создавать заказы"
               icon={Plus}
               onReset={() => navigate('/templates')}
             />
           }
         >
           <WithLibrary>
-            {(library) => (
-              <TemplateStagesEditor stageIds={stageIds} onChange={setStageIds} library={library} />
-            )}
+            {(library) => <TemplateStagesEditor rows={rows} onChange={setRows} library={library} />}
           </WithLibrary>
         </Section>
       </form>
@@ -152,7 +157,7 @@ function InfoSection({ template }: { template: Template }) {
   return (
     <form onSubmit={submit} noValidate>
       <Section
-        title="Шаблон"
+        title="Схема"
         aside={<SaveStatus savedAt={savedAt} pending={update.isPending} />}
         bar={
           <SaveBar
@@ -173,21 +178,22 @@ function InfoSection({ template }: { template: Template }) {
   );
 }
 
-function StagesSection({ template }: { template: Template }) {
-  const saved = template.stages.map((stage) => stage.id);
-  const [stageIds, setStageIds] = useState(saved);
+function StagesSection({ template, library }: { template: Template; library: Stage[] }) {
+  const saved = rowsFromTemplate(template.stages);
+  const [rows, setRows] = useState(saved);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const update = useUpdateTemplate(template.id);
-  const dirty = stageIds.join() !== saved.join();
+  const dirty = JSON.stringify(rowsToInput(rows)) !== JSON.stringify(rowsToInput(saved));
+  const problem = rowsProblem(rows, library);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (update.isPending) return;
+    if (update.isPending || problem) return;
     update.mutate(
-      { stageIds },
+      { stages: rowsToInput(rows) },
       {
         onSuccess: (updated) => {
-          setStageIds(updated.stages.map((stage) => stage.id));
+          setRows(rowsFromTemplate(updated.stages));
           setSavedAt(Date.now());
         },
       },
@@ -200,28 +206,24 @@ function StagesSection({ template }: { template: Template }) {
         title="Этапы"
         description={
           template.orderCount > 0
-            ? `${STAGES_DESCRIPTION}. Правки действуют на новые заказы — в ${template.orderCount} ${plural(template.orderCount, ['созданном', 'созданных', 'созданных'])} останутся прежние этапы`
+            ? `${STAGES_DESCRIPTION}. Правки действуют на новые заказы — в ${template.orderCount} ${plural(template.orderCount, ['созданном', 'созданных', 'созданных'])} останется прежняя схема`
             : STAGES_DESCRIPTION
         }
         aside={<SaveStatus savedAt={savedAt} pending={update.isPending} />}
         bar={
           <SaveBar
             open={dirty}
-            error={formErrors(update.error).stageIds ?? barError(update.error)}
+            error={problem ?? formErrors(update.error).stages ?? barError(update.error)}
             submitLabel="Сохранить"
             icon={Save}
             onReset={() => {
               update.reset();
-              setStageIds(saved);
+              setRows(saved);
             }}
           />
         }
       >
-        <WithLibrary>
-          {(library) => (
-            <TemplateStagesEditor stageIds={stageIds} onChange={setStageIds} library={library} />
-          )}
-        </WithLibrary>
+        <TemplateStagesEditor rows={rows} onChange={setRows} library={library} />
       </Section>
     </form>
   );
@@ -234,13 +236,14 @@ function TemplateArchive({ template }: { template: Template }) {
 
   return (
     <ArchiveSection
-      noun="шаблон"
+      noun="схему"
+      feminine
       name={template.name}
       archived={template.archived}
       archiveBlocked={null}
       deleteBlocked={
         template.orderCount > 0
-          ? 'По шаблону уже есть заказы, поэтому удалить его нельзя — только отправить в архив.'
+          ? 'По схеме уже есть заказы, поэтому удалить её нельзя — только отправить в архив.'
           : null
       }
       onArchive={(archived) => update.mutate({ archived })}
@@ -258,7 +261,7 @@ export function TemplatePage() {
 
   return (
     <Page
-      title={template?.name ?? 'Шаблон'}
+      title={template?.name ?? 'Схема'}
       description={template?.archived && <Badge>В архиве</Badge>}
       width="narrow"
       back={BACK}
@@ -268,13 +271,15 @@ export function TemplatePage() {
         <LoadError error={templates.error} onRetry={() => void templates.refetch()} />
       )}
       {templates.data && !template && (
-        <Notice tone="error">Шаблон не найден — возможно, его удалили.</Notice>
+        <Notice tone="error">Схема не найдена — возможно, её удалили.</Notice>
       )}
       {template && (
         <div key={String(template.archived)} className="flex flex-col gap-8">
           <fieldset disabled={template.archived} className="flex min-w-0 flex-col gap-8">
             <InfoSection template={template} />
-            <StagesSection template={template} />
+            <WithLibrary>
+              {(library) => <StagesSection template={template} library={library} />}
+            </WithLibrary>
           </fieldset>
           <TemplateArchive template={template} />
         </div>

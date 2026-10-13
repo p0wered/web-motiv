@@ -1,4 +1,4 @@
-// Документы в полях этапов (PLAN.md §7.4): белый список форматов, тип — по сигнатуре содержимого,
+// Документы в полях этапов подзаказа (PLAN.md §7.4): белый список форматов, тип — по сигнатуре содержимого,
 // загрузка потоком во временный файл и атомарный перенос, на диске — UUID вместо имени.
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -15,11 +15,11 @@ import {
 } from '@webmotiv/shared';
 import { and, count, eq } from 'drizzle-orm';
 import type { AppDb } from '../db/db.ts';
-import { files, orders, orderStages } from '../db/schema.ts';
+import { files } from '../db/schema.ts';
 import { recordEvent } from '../events/event-log.ts';
 import { HttpError, notFound } from '../http/errors.ts';
 import type { DataPaths } from '../paths.ts';
-import { assertEditable, canViewOrder, type Viewer } from './orders-service.ts';
+import { assertCanAct, type OrdersService, type Viewer } from './orders-service.ts';
 
 const SIGNATURES: Record<AllowedFileType['signature'], number[]> = {
   pdf: [0x25, 0x50, 0x44, 0x46, 0x2d], // %PDF-
@@ -43,7 +43,7 @@ export function cleanFileName(name: string): string {
 }
 
 export interface UploadInput {
-  orderId: number;
+  subOrderId: number;
   stageId: number;
   fieldId: string;
   fileName: string;
@@ -63,13 +63,16 @@ export interface DownloadInfo {
 export class FilesService {
   private readonly db: AppDb;
   private readonly paths: DataPaths;
+  private readonly orders: OrdersService;
 
-  constructor(db: AppDb, paths: DataPaths) {
+  constructor(db: AppDb, paths: DataPaths, orders: OrdersService) {
     this.db = db;
     this.paths = paths;
+    this.orders = orders;
   }
 
-  async upload(input: UploadInput, viewer: Viewer): Promise<string> {
+  /** Возвращает id заказа — чтобы ответить свежим заказом. */
+  async upload(input: UploadInput, viewer: Viewer): Promise<number> {
     const name = cleanFileName(input.fileName);
     const extension = fileExtension(name);
     const type = ALLOWED_FILE_TYPES[extension];
@@ -87,12 +90,18 @@ export class FilesService {
       );
     }
 
-    const { order, stage, field } = this.target(input, viewer, reject);
+    const { order, sub, stage, field } = this.target(input, viewer, reject);
     const existing =
       this.db
         .select({ count: count() })
         .from(files)
-        .where(and(eq(files.orderStageId, stage.id), eq(files.fieldId, field.id)))
+        .where(
+          and(
+            eq(files.subOrderId, sub.id),
+            eq(files.orderStageId, stage.id),
+            eq(files.fieldId, field.id),
+          ),
+        )
         .get()?.count ?? 0;
     if (field.type === 'file' && !field.multiple && existing >= 1) {
       throw reject(new HttpError(409, 'В это поле — один файл. Удалите прежний, чтобы заменить.'));
@@ -137,6 +146,7 @@ export class FilesService {
         .values({
           id,
           orderId: order.id,
+          subOrderId: sub.id,
           orderStageId: stage.id,
           fieldId: field.id,
           originalName: name,
@@ -154,16 +164,22 @@ export class FilesService {
         entityId: id,
         orderId: order.id,
         ip: viewer.ip,
-        payload: { number: order.number, stage: stage.name, field: field.label, name },
+        payload: {
+          number: order.number,
+          subOrder: `${order.number}${sub.suffix}`,
+          stage: stage.name,
+          field: field.label,
+          name,
+        },
       });
     });
-    return id;
+    return order.id;
   }
 
-  /** Удалить файл можно, пока его этап открыт, — тому, кто этап заполняет. */
+  /** Удалить файл можно, пока подзаказ на его этапе, — тому, кто на этом этапе работает. */
   async delete(fileId: string, viewer: Viewer): Promise<number> {
-    const { file, order, stage } = this.load(fileId, viewer);
-    assertEditable(viewer, order, stage);
+    const { file, order, sub, stage } = this.load(fileId, viewer);
+    assertCanAct(viewer, order, sub, stage);
     this.db.transaction((tx) => {
       tx.delete(files).where(eq(files.id, file.id)).run();
       recordEvent(tx, {
@@ -173,7 +189,12 @@ export class FilesService {
         entityId: file.id,
         orderId: order.id,
         ip: viewer.ip,
-        payload: { number: order.number, stage: stage.name, name: file.originalName },
+        payload: {
+          number: order.number,
+          subOrder: `${order.number}${sub.suffix}`,
+          stage: stage.name,
+          name: file.originalName,
+        },
       });
     });
     await rm(path.join(this.paths.filesDir, file.id), { force: true });
@@ -182,7 +203,7 @@ export class FilesService {
 
   /** Файл для отдачи: только тому, кто видит заказ. Каждое скачивание — в журнал. */
   async download(fileId: string, inline: boolean, viewer: Viewer): Promise<DownloadInfo> {
-    const { file, order, stage } = this.load(fileId, viewer);
+    const { file, order, sub, stage } = this.load(fileId, viewer);
     const type = ALLOWED_FILE_TYPES[fileExtension(file.originalName)];
     const filePath = path.join(this.paths.filesDir, file.id);
     const info = await stat(filePath).catch(() => null);
@@ -194,7 +215,13 @@ export class FilesService {
       entityId: file.id,
       orderId: order.id,
       ip: viewer.ip,
-      payload: { number: order.number, stage: stage.name, name: file.originalName, inline },
+      payload: {
+        number: order.number,
+        subOrder: `${order.number}${sub.suffix}`,
+        stage: stage.name,
+        name: file.originalName,
+        inline,
+      },
     });
     return {
       path: filePath,
@@ -210,40 +237,32 @@ export class FilesService {
     return createReadStream(filePath);
   }
 
+  /** Файл, его подзаказ, заказ и этап — если сотрудник видит заказ; иначе 404. */
   private load(fileId: string, viewer: Viewer) {
     const file = this.db.select().from(files).where(eq(files.id, fileId)).get();
     if (!file) throw notFound('Файл не найден');
-    const order = this.db.select().from(orders).where(eq(orders.id, file.orderId)).get();
-    const stageRows = this.db
-      .select()
-      .from(orderStages)
-      .where(eq(orderStages.orderId, file.orderId))
-      .all();
-    const stage = stageRows.find((row) => row.id === file.orderStageId);
-    if (!order || !stage || !canViewOrder(viewer, order, stageRows))
-      throw notFound('Файл не найден');
-    return { file, order, stage };
+    try {
+      const { order, sub, stages } = this.orders.loadSub(this.db, file.subOrderId, viewer);
+      const stage = stages.find((row) => row.id === file.orderStageId);
+      if (!stage) throw notFound('Файл не найден');
+      return { file, order, sub, stage };
+    } catch (error) {
+      if (error instanceof HttpError && error.statusCode === 404) throw notFound('Файл не найден');
+      throw error;
+    }
   }
 
   private target(input: UploadInput, viewer: Viewer, reject: (error: HttpError) => HttpError) {
-    const order = this.db.select().from(orders).where(eq(orders.id, input.orderId)).get();
-    const stageRows = this.db
-      .select()
-      .from(orderStages)
-      .where(eq(orderStages.orderId, input.orderId))
-      .all();
-    if (!order || !canViewOrder(viewer, order, stageRows))
-      throw reject(notFound('Заказ не найден'));
-    const stage = stageRows.find((row) => row.id === input.stageId);
-    if (!stage) throw reject(notFound('Этап не найден'));
     try {
-      assertEditable(viewer, order, stage);
+      const { order, sub, stages } = this.orders.loadSub(this.db, input.subOrderId, viewer);
+      const stage = stages.find((row) => row.id === input.stageId);
+      if (!stage) throw notFound('Этап не найден');
+      assertCanAct(viewer, order, sub, stage);
+      const field = stage.fields.find((item) => item.id === input.fieldId);
+      if (!field || field.type !== 'file') throw notFound('В этапе нет такого поля для файлов');
+      return { order, sub, stage, field };
     } catch (error) {
-      throw reject(error as HttpError);
+      throw error instanceof HttpError ? reject(error) : error;
     }
-    const field = stage.fields.find((item) => item.id === input.fieldId);
-    if (!field || field.type !== 'file')
-      throw reject(notFound('В этапе нет такого поля для файлов'));
-    return { order, stage, field };
   }
 }

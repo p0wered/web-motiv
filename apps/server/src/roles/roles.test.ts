@@ -102,8 +102,7 @@ describe('роли', () => {
       .insert(stages)
       .values({
         name: 'Отгрузка',
-        executor: 'role',
-        executorRoleId: role.id,
+        executors: { responsible: false, roleIds: [role.id], userIds: [] },
         createdAt: now,
         updatedAt: now,
       })

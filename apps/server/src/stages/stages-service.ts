@@ -1,20 +1,21 @@
-// Библиотека этапов (PLAN.md §3.4–3.5): поля, исполнитель, архив. Правки действуют только на
-// новые заказы — заказ хранит снимок этапов.
+// Библиотека этапов (PLAN.md §3.4–3.5, REWORK.md §4.5): поля, исполнители, статус по умолчанию,
+// архив. Правки действуют только на новые заказы — заказ хранит снимок этапов.
 import type {
   createStageRequestSchema,
-  RoleRef,
   Stage,
-  StageExecutor,
+  StageExecutors,
   StageField,
   updateStageRequestSchema,
 } from '@webmotiv/shared';
 import { asc, count, eq, isNotNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { AppDb, Tx } from '../db/db.ts';
-import { orderStages, roles, stages, templates, templateStages } from '../db/schema.ts';
+import { orderStages, stages, statuses, templates, templateStages } from '../db/schema.ts';
 import { recordEvent } from '../events/event-log.ts';
 import { fieldError, HttpError, notFound } from '../http/errors.ts';
+import { assertAssignableStatus, statusRefs } from '../statuses/statuses-service.ts';
 import type { Actor } from '../users/users-service.ts';
+import { assertExecutorsExist, executorsText, executorsView, loadRefs } from './executors.ts';
 
 type CreateStageInput = z.output<typeof createStageRequestSchema>;
 type UpdateStageInput = z.output<typeof updateStageRequestSchema>;
@@ -34,11 +35,16 @@ function findActiveByName(tx: Tx | AppDb, name: string, exceptId?: number): Stag
     );
 }
 
-function assertExecutor(tx: Tx, executor: StageExecutor, executorRoleId: number | null): void {
-  if (executor !== 'role' || executorRoleId === null) return;
-  const role = tx.select({ id: roles.id }).from(roles).where(eq(roles.id, executorRoleId)).get();
-  if (!role) throw fieldError('executorRoleId', 'Роль не найдена');
-}
+const sameExecutors = (a: StageExecutors, b: StageExecutors) =>
+  a.responsible === b.responsible &&
+  [...a.roleIds].sort().join() === [...b.roleIds].sort().join() &&
+  [...a.userIds].sort().join() === [...b.userIds].sort().join();
+
+const statusName = (tx: Tx, id: number | null) =>
+  id === null
+    ? null
+    : (tx.select({ name: statuses.name }).from(statuses).where(eq(statuses.id, id)).get()?.name ??
+      null);
 
 /** Что поменялось в полях — для журнала: добавлены, удалены, изменены (по названиям). */
 function fieldsDiff(before: StageField[], after: StageField[]) {
@@ -83,15 +89,18 @@ export class StagesService {
   create(input: CreateStageInput, actor: Actor): Stage {
     const id = this.db.transaction((tx) => {
       if (findActiveByName(tx, input.name)) throw fieldError('name', 'Такой этап уже есть');
-      assertExecutor(tx, input.executor, input.executorRoleId);
+      assertExecutorsExist(tx, input.executors);
+      if (input.defaultStatusId !== null) {
+        assertAssignableStatus(tx, input.defaultStatusId, 'defaultStatusId');
+      }
       const now = new Date();
       const stage = tx
         .insert(stages)
         .values({
           name: input.name,
           description: input.description,
-          executor: input.executor,
-          executorRoleId: input.executor === 'role' ? input.executorRoleId : null,
+          executors: input.executors,
+          defaultStatusId: input.defaultStatusId,
           fields: input.fields,
           createdAt: now,
           updatedAt: now,
@@ -140,17 +149,27 @@ export class StagesService {
         patch.description = edits.description;
         changes.description = true;
       }
-      if (edits.executor !== undefined && edits.executorRoleId !== undefined) {
-        const roleId = edits.executor === 'role' ? edits.executorRoleId : null;
-        if (edits.executor !== current.executor || roleId !== current.executorRoleId) {
-          assertExecutor(tx, edits.executor, roleId);
-          patch.executor = edits.executor;
-          patch.executorRoleId = roleId;
-          changes.executor = {
-            from: this.executorName(tx, current.executor, current.executorRoleId),
-            to: this.executorName(tx, edits.executor, roleId),
-          };
+      if (edits.executors !== undefined && !sameExecutors(edits.executors, current.executors)) {
+        assertExecutorsExist(tx, edits.executors);
+        const refs = loadRefs(tx);
+        patch.executors = edits.executors;
+        changes.executor = {
+          from: executorsText(current.executors, refs),
+          to: executorsText(edits.executors, refs),
+        };
+      }
+      if (
+        edits.defaultStatusId !== undefined &&
+        edits.defaultStatusId !== current.defaultStatusId
+      ) {
+        if (edits.defaultStatusId !== null) {
+          assertAssignableStatus(tx, edits.defaultStatusId, 'defaultStatusId');
         }
+        patch.defaultStatusId = edits.defaultStatusId;
+        changes.defaultStatus = {
+          from: statusName(tx, current.defaultStatusId),
+          to: statusName(tx, edits.defaultStatusId),
+        };
       }
       if (edits.fields !== undefined) {
         const diff = fieldsDiff(current.fields, edits.fields);
@@ -177,7 +196,7 @@ export class StagesService {
     return this.get(id);
   }
 
-  /** Удалить можно только этап, которого нет ни в шаблонах, ни в заказах. */
+  /** Удалить можно только этап, которого нет ни в схемах, ни в заказах. */
   delete(id: number, actor: Actor): void {
     this.db.transaction((tx) => {
       const stage = tx.select().from(stages).where(eq(stages.id, id)).get();
@@ -191,7 +210,7 @@ export class StagesService {
       if (inTemplates.length > 0) {
         throw new HttpError(
           409,
-          `Этап входит в шаблоны: ${inTemplates.map((t) => `«${t.name}»`).join(', ')}. ` +
+          `Этап входит в схемы: ${inTemplates.map((t) => `«${t.name}»`).join(', ')}. ` +
             'Уберите его оттуда или отправьте этап в архив.',
         );
       }
@@ -216,7 +235,7 @@ export class StagesService {
     });
   }
 
-  /** В архив — только если этап не входит в действующие шаблоны: иначе шаблон сломается. */
+  /** В архив — только если этап не входит в действующие схемы: иначе схема сломается. */
   private archive(tx: Tx, stage: StageRow, actor: Actor): void {
     const activeTemplates = tx
       .select({ name: templates.name, archivedAt: templates.archivedAt })
@@ -228,7 +247,7 @@ export class StagesService {
     if (activeTemplates.length > 0) {
       throw new HttpError(
         409,
-        `Этап входит в шаблоны: ${activeTemplates.map((t) => `«${t.name}»`).join(', ')}. ` +
+        `Этап входит в схемы: ${activeTemplates.map((t) => `«${t.name}»`).join(', ')}. ` +
           'Сначала уберите его оттуда.',
       );
     }
@@ -265,22 +284,9 @@ export class StagesService {
     });
   }
 
-  private executorName(tx: Tx, executor: StageExecutor, roleId: number | null): string {
-    if (executor === 'responsible') return 'Ответственный по заказу';
-    if (roleId === null) return '—';
-    return (
-      tx.select({ name: roles.name }).from(roles).where(eq(roles.id, roleId)).get()?.name ?? '—'
-    );
-  }
-
   private toStages(db: AppDb | Tx, rows: StageRow[]): Stage[] {
-    const roleNames = new Map<number, RoleRef>(
-      db
-        .select({ id: roles.id, name: roles.name })
-        .from(roles)
-        .all()
-        .map((role) => [role.id, role]),
-    );
+    const refs = loadRefs(db);
+    const statusesById = statusRefs(db);
     const usage = new Map<number, Stage['templates']>();
     for (const row of db
       .select({
@@ -310,9 +316,9 @@ export class StagesService {
       id: row.id,
       name: row.name,
       description: row.description,
-      executor: row.executor,
-      executorRole:
-        row.executorRoleId === null ? null : (roleNames.get(row.executorRoleId) ?? null),
+      executors: executorsView(row.executors, refs),
+      defaultStatus:
+        row.defaultStatusId === null ? null : (statusesById.get(row.defaultStatusId) ?? null),
       fields: row.fields,
       archived: row.archivedAt !== null,
       createdAt: row.createdAt.toISOString(),

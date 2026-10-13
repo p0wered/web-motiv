@@ -1,36 +1,48 @@
-import type { Order } from '@webmotiv/shared';
+import type { Order, SubOrder } from '@webmotiv/shared';
+import { Archive, Ban } from 'lucide-react';
 import { Badge } from '../../components/badge.tsx';
 import { CARD, cx } from '../../components/ui.tsx';
-import { shortName } from '../../lib/format.ts';
-import { executorLabel } from '../stages/executor-picker.tsx';
+import { formatDateTime, shortName } from '../../lib/format.ts';
+import { executorsLabel } from '../stages/executor-picker.tsx';
 import { StageMarker } from './order-status.tsx';
+import { completedBy, type StageState, stageState } from './sub-order.ts';
 
-const STATUS_TEXT = { done: 'выполнен', active: 'в работе', pending: 'впереди' } as const;
+const STATE_TEXT: Record<StageState, string> = {
+  done: 'пройден',
+  active: 'сейчас здесь',
+  pending: 'не пройден',
+};
 
-/** Этапы заказа по порядку; выбранный показывается справа. */
+/** Этапы схемы заказа и путь выбранного подзаказа по ним; выбранный этап — справа. */
 export function StageList({
   order,
+  sub,
   selectedId,
   onSelect,
 }: {
   order: Order;
-  selectedId: number;
+  sub: SubOrder;
+  selectedId: number | null;
   onSelect: (stageId: number) => void;
 }) {
+  const lastMove = sub.moves.at(-1);
   return (
     <nav aria-label="Этапы заказа" className={cx(CARD, 'p-1.5')}>
       <ol className="flex flex-col gap-0.5">
         {order.stages.map((stage, index) => {
           const selected = stage.id === selectedId;
+          const state = stageState(sub, stage.id);
+          const done = state === 'done' ? completedBy(sub, stage.id) : null;
+          const last = index === order.stages.length - 1;
           return (
             <li key={stage.id} className="relative">
               {/* Линия между кружками — путь заказа. */}
-              {index < order.stages.length - 1 && (
+              {(!last || sub.state === 'archived') && (
                 <span
                   aria-hidden
                   className={cx(
                     'absolute top-9 bottom-[-6px] left-[22px] w-px',
-                    stage.status === 'done' ? 'bg-success/40' : 'bg-line',
+                    state === 'done' ? 'bg-success/40' : 'bg-line',
                   )}
                 />
               )}
@@ -43,31 +55,59 @@ export function StageList({
                   selected ? 'bg-row-hover' : 'hover:bg-row-hover',
                 )}
               >
-                <StageMarker status={stage.status} number={index + 1} />
+                <StageMarker state={state} number={index + 1} />
                 <span className="min-w-0 flex-1">
                   <span
                     className={cx(
                       'block truncate text-sm',
-                      stage.status === 'pending' ? 'text-muted' : 'text-fg',
+                      state === 'pending' ? 'text-muted' : 'text-fg',
                       selected && 'font-medium',
                     )}
                   >
                     {stage.name}
-                    <span className="sr-only">, {STATUS_TEXT[stage.status]}</span>
+                    <span className="sr-only">, {STATE_TEXT[state]}</span>
                   </span>
                   <span className="block truncate text-xs text-subtle">
-                    {stage.status === 'done'
-                      ? shortName(stage.completedBy?.fullName ?? '')
-                      : stage.executor === 'responsible'
+                    {done?.user
+                      ? shortName(done.user.fullName)
+                      : stage.executors.responsible &&
+                          stage.executors.roles.length === 0 &&
+                          stage.executors.users.length === 0
                         ? shortName(order.responsible.fullName)
-                        : executorLabel(stage)}
+                        : executorsLabel(stage.executors)}
                   </span>
                 </span>
-                {stage.canEdit && <Badge tone="accent">Ваш</Badge>}
+                {state === 'active' && sub.waitingForMe && <Badge tone="accent">Ваш</Badge>}
               </button>
             </li>
           );
         })}
+        {sub.state === 'archived' && (
+          <li className="flex items-start gap-3 px-2.5 py-2">
+            <span
+              aria-hidden
+              className={cx(
+                'grid size-6 shrink-0 place-items-center rounded-full',
+                sub.cancelled ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success',
+              )}
+            >
+              {sub.cancelled ? (
+                <Ban size={13} strokeWidth={2} />
+              ) : (
+                <Archive size={13} strokeWidth={2} />
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-fg">{sub.cancelled ? 'Отменён' : 'Архив'}</span>
+              {lastMove && (
+                <span className="block truncate text-xs text-subtle">
+                  {lastMove.actor ? `${shortName(lastMove.actor.fullName)}, ` : ''}
+                  {formatDateTime(lastMove.at)}
+                </span>
+              )}
+            </span>
+          </li>
+        )}
       </ol>
     </nav>
   );

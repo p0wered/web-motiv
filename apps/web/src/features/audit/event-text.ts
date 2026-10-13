@@ -1,4 +1,11 @@
-import { type AuditEvent, type Permission, PERMISSION_LABELS, plural } from '@webmotiv/shared';
+import {
+  type AuditEvent,
+  type Permission,
+  PERMISSION_LABELS,
+  plural,
+  STATUS_COLOR_LABELS,
+  type StatusColor,
+} from '@webmotiv/shared';
 
 type Payload = Record<string, unknown>;
 
@@ -49,7 +56,13 @@ function stageChanges(changes: Payload): string {
   if (name) parts.push(`название «${str(name.from)}» → «${str(name.to)}»`);
   if (changes.description) parts.push('описание');
   const executor = (changes.executor ?? null) as { from?: unknown; to?: unknown } | null;
-  if (executor) parts.push(`исполнитель: ${str(executor.from)} → ${str(executor.to)}`);
+  if (executor) parts.push(`исполнители: ${str(executor.from)} → ${str(executor.to)}`);
+  const status = (changes.defaultStatus ?? null) as { from?: unknown; to?: unknown } | null;
+  if (status) {
+    parts.push(
+      `статус при входе: ${str(status.from) || 'не менять'} → ${str(status.to) || 'не менять'}`,
+    );
+  }
   const fields = (changes.fields ?? null) as Payload | null;
   if (fields) {
     const added = list(fields.added).join(', ');
@@ -68,13 +81,26 @@ function templateChanges(changes: Payload): string {
   const name = (changes.name ?? null) as { from?: unknown; to?: unknown } | null;
   if (name) parts.push(`название «${str(name.from)}» → «${str(name.to)}»`);
   if (changes.description) parts.push('описание');
-  const stages = (changes.stages ?? null) as { from?: unknown; to?: unknown } | null;
-  if (stages) parts.push(`этапы: ${list(stages.to).join(' → ')}`);
+  const stages = (changes.stages ?? null) as { scheme?: unknown } | null;
+  if (stages) parts.push(`этапы: ${list(stages.scheme).join('; ')}`);
+  return parts.join('; ');
+}
+
+function statusChanges(changes: Payload): string {
+  const parts: string[] = [];
+  const name = (changes.name ?? null) as { from?: unknown; to?: unknown } | null;
+  if (name) parts.push(`название «${str(name.from)}» → «${str(name.to)}»`);
+  const color = (changes.color ?? null) as { to?: unknown } | null;
+  if (color) {
+    parts.push(`цвет: ${STATUS_COLOR_LABELS[str(color.to) as StatusColor]?.toLowerCase() ?? ''}`);
+  }
   return parts.join('; ');
 }
 
 function orderChanges(changes: Payload): string {
   const parts: string[] = [];
+  const number = (changes.number ?? null) as { from?: unknown; to?: unknown } | null;
+  if (number) parts.push(`номер ${str(number.from)} → ${str(number.to)}`);
   const customer = (changes.customer ?? null) as { from?: unknown; to?: unknown } | null;
   if (customer) parts.push(`покупатель «${str(customer.from)}» → «${str(customer.to)}»`);
   if (changes.comment) parts.push('комментарий');
@@ -127,35 +153,72 @@ export function describeEvent(event: AuditEvent): string {
     case 'stage.deleted':
       return `Удалён этап «${str(payload.name)}»`;
     case 'template.created':
-      return `Создан шаблон «${str(payload.name)}»: ${list(payload.stages).join(' → ')}`;
+      return `Создана схема «${str(payload.name)}»: ${list(payload.stages).join(' → ')}`;
     case 'template.updated':
-      return `Изменён шаблон «${str(payload.name)}»: ${templateChanges((payload.changes ?? {}) as Payload)}`;
+      return `Изменена схема «${str(payload.name)}»: ${templateChanges((payload.changes ?? {}) as Payload)}`;
     case 'template.archived':
-      return `Шаблон «${str(payload.name)}» отправлен в архив`;
+      return `Схема «${str(payload.name)}» отправлена в архив`;
     case 'template.restored':
-      return `Шаблон «${str(payload.name)}» восстановлен из архива`;
+      return `Схема «${str(payload.name)}» восстановлена из архива`;
     case 'template.deleted':
-      return `Удалён шаблон «${str(payload.name)}»`;
+      return `Удалена схема «${str(payload.name)}»`;
+    case 'status.created':
+      return `Создан статус «${str(payload.name)}»`;
+    case 'status.updated':
+      return `Изменён статус «${str(payload.name)}»: ${statusChanges((payload.changes ?? {}) as Payload)}`;
+    case 'status.archived':
+      return `Статус «${str(payload.name)}» отправлен в архив`;
+    case 'status.restored':
+      return `Статус «${str(payload.name)}» восстановлен из архива`;
+    case 'status.deleted':
+      return `Удалён статус «${str(payload.name)}»`;
     case 'order.created':
-      return `Создан заказ ${str(payload.number)} для «${str(payload.customer)}» по шаблону «${str(payload.template)}»`;
+      return `Создан черновик заказа ${str(payload.number)} для «${str(payload.customer)}» по схеме «${str(payload.template)}»`;
+    case 'order.started':
+      return `Заказ ${str(payload.number)} запущен в работу (${str(payload.systemId)}), этап «${str(payload.stage)}»`;
+    case 'order.draft_deleted':
+      return `Удалён черновик заказа ${str(payload.number)}`;
     case 'order.updated':
       return `Изменён заказ ${str(payload.number)}: ${orderChanges((payload.changes ?? {}) as Payload)}`;
     case 'order.stage_saved':
-      return `Заказ ${str(payload.number)}, этап «${str(payload.stage)}»: сохранены поля ${list(payload.fields).join(', ')}`;
-    case 'order.stage_completed':
-      return `Заказ ${str(payload.number)}: этап «${str(payload.stage)}» выполнен`;
-    case 'order.completed':
-      return `Заказ ${str(payload.number)} завершён`;
+      return `Заказ ${subOrderOf(payload)}, этап «${str(payload.stage)}»: сохранены поля ${list(payload.fields).join(', ')}`;
+    case 'order.moved':
+      return `Заказ ${moveText(payload)}`;
+    case 'order.sub_order_created':
+      return `Заказ ${str(payload.number)}: ${payload.kind === 'split' ? 'выделена часть' : 'создан хвост'} ${str(payload.subOrder)} на этапе «${str(payload.stage)}»`;
+    case 'order.status_changed':
+      return `Заказ ${subOrderOf(payload)}: статус ${statusName(payload.from)} → ${statusName(payload.to)}`;
     case 'order.cancelled': {
       const reason = str(payload.reason);
-      return `Заказ ${str(payload.number)} отменён${reason ? `: ${reason}` : ''}`;
+      return `Заказ ${str(payload.number)}: отменено — ${list(payload.subOrders).join(', ')}${reason ? `: ${reason}` : ''}`;
     }
     case 'order.file_uploaded':
-      return `Заказ ${str(payload.number)}, этап «${str(payload.stage)}»: прикреплён файл «${str(payload.name)}»`;
+      return `Заказ ${subOrderOf(payload)}, этап «${str(payload.stage)}»: прикреплён файл «${str(payload.name)}»`;
     case 'order.file_deleted':
-      return `Заказ ${str(payload.number)}, этап «${str(payload.stage)}»: удалён файл «${str(payload.name)}»`;
+      return `Заказ ${subOrderOf(payload)}, этап «${str(payload.stage)}»: удалён файл «${str(payload.name)}»`;
     case 'order.file_downloaded':
-      return `Заказ ${str(payload.number)}: ${payload.inline ? 'просмотрен' : 'скачан'} файл «${str(payload.name)}»`;
+      return `Заказ ${subOrderOf(payload)}: ${payload.inline ? 'просмотрен' : 'скачан'} файл «${str(payload.name)}»`;
+  }
+}
+
+/** Номер подзаказа (`33201R`), а если его нет в записи — номер заказа. */
+const subOrderOf = (payload: Payload) => str(payload.subOrder) || str(payload.number);
+
+const statusName = (value: unknown) => (typeof value === 'string' ? `«${value}»` : 'нет');
+
+/** Переход подзаказа: «33201: «Счёт» → «Оплата»», «… возвращён на «Счёт»: причина». */
+export function moveText(payload: Payload): string {
+  const where = (value: unknown) => (typeof value === 'string' ? `«${value}»` : 'архив');
+  const comment = str(payload.comment);
+  const status = 'status' in payload ? `, статус ${statusName(payload.status)}` : '';
+  const sub = subOrderOf(payload);
+  switch (payload.kind) {
+    case 'return':
+      return `${sub}: возвращён с ${where(payload.from)} на ${where(payload.to)}${comment ? ` — ${comment}` : ''}`;
+    case 'unarchive':
+      return `${sub}: возвращён из архива на ${where(payload.to)}${status}`;
+    default:
+      return `${sub}: ${where(payload.from)} → ${where(payload.to)}${status}`;
   }
 }
 

@@ -1,16 +1,19 @@
-// Схема БД (PLAN.md §4). Миграции генерирует drizzle-kit: `npm run db:generate`.
+// Схема БД (PLAN.md §4, REWORK.md §4.9). Миграции генерирует drizzle-kit: `npm run db:generate`.
 // До первого релиза схему можно менять как угодно и пересоздавать миграции заново.
 import {
-  ORDER_STAGE_STATUSES,
-  ORDER_STATUSES,
+  MOVE_KINDS,
+  ORDER_STATES,
   type Permission,
-  STAGE_EXECUTORS,
+  STATUS_COLORS,
+  type StageExecutors,
   type StageField,
   type StageValues,
+  SUB_ORDER_KINDS,
+  SUB_ORDER_STATES,
 } from '@webmotiv/shared';
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import {
-  check,
   index,
   integer,
   primaryKey,
@@ -79,29 +82,33 @@ export const sessions = sqliteTable(
   (t) => [index('sessions_user').on(t.userId), index('sessions_idle').on(t.idleExpiresAt)],
 );
 
-/** Библиотека этапов. */
-export const stages = sqliteTable(
-  'stages',
-  {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    name: text('name').notNull(),
-    description: text('description').notNull().default(''),
-    executor: text('executor', { enum: STAGE_EXECUTORS }).notNull(),
-    executorRoleId: integer('executor_role_id').references(() => roles.id),
-    fields: text('fields', { mode: 'json' }).$type<StageField[]>().notNull().default([]),
-    archivedAt: timestamp('archived_at'),
-    createdAt: timestamp('created_at').notNull(),
-    updatedAt: timestamp('updated_at').notNull(),
-  },
-  (t) => [
-    check(
-      'stages_executor_role',
-      sql`(${t.executor} = 'role') = (${t.executorRoleId} IS NOT NULL)`,
-    ),
-  ],
-);
+/** Статусы подзаказов: справочник с цветами (REWORK.md §4.6). */
+export const statuses = sqliteTable('statuses', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  color: text('color', { enum: STATUS_COLORS }).notNull(),
+  /** Встроенный статус (`cancelled` — «Отменён»); у обычных — пусто. */
+  code: text('code').unique(),
+  archivedAt: timestamp('archived_at'),
+  createdAt: timestamp('created_at').notNull(),
+  updatedAt: timestamp('updated_at').notNull(),
+});
 
-/** Шаблоны — последовательности этапов. */
+/** Библиотека этапов. */
+export const stages = sqliteTable('stages', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  /** Ответственный по заказу, роли и сотрудники — кто работает на этапе. */
+  executors: text('executors', { mode: 'json' }).$type<StageExecutors>().notNull(),
+  defaultStatusId: integer('default_status_id').references(() => statuses.id),
+  fields: text('fields', { mode: 'json' }).$type<StageField[]>().notNull().default([]),
+  archivedAt: timestamp('archived_at'),
+  createdAt: timestamp('created_at').notNull(),
+  updatedAt: timestamp('updated_at').notNull(),
+});
+
+/** Шаблоны схем: этапы из библиотеки и переходы между ними. */
 export const templates = sqliteTable('templates', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
@@ -120,23 +127,31 @@ export const templateStages = sqliteTable(
     stageId: integer('stage_id')
       .notNull()
       .references(() => stages.id),
+    /** Порядок показа; первый этап — вход в схему. */
     position: integer('position').notNull(),
+    /** id этапов библиотеки, на которые можно перейти отсюда. */
+    next: text('next', { mode: 'json' }).$type<number[]>().notNull().default([]),
+    toArchive: integer('to_archive', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.templateId, t.position] }),
-    index('template_stages_stage').on(t.stageId),
+    uniqueIndex('template_stages_stage').on(t.templateId, t.stageId),
+    index('template_stages_library').on(t.stageId),
   ],
 );
 
+/** Заказ — общее для всех подзаказов: номер, покупатель, ответственный, схема. */
 export const orders = sqliteTable(
   'orders',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    /** Автономер вида 2026-0001. */
-    number: text('number').notNull().unique(),
+    /** Номер офиса (`33201`): вводится вручную; к нему приписываются суффиксы подзаказов. */
+    number: text('number').notNull(),
+    /** Системный ID вида `265-2026` — присваивается при запуске черновика. */
+    systemId: text('system_id').unique(),
     customer: text('customer').notNull(),
     comment: text('comment').notNull().default(''),
-    /** Номер и покупатель в нижнем регистре — для поиска: LIKE в SQLite не знает кириллицу. */
+    /** Номера, ID и покупатель в нижнем регистре — для поиска: LIKE в SQLite не знает кириллицу. */
     searchText: text('search_text').notNull().default(''),
     templateId: integer('template_id')
       .notNull()
@@ -144,24 +159,26 @@ export const orders = sqliteTable(
     responsibleId: integer('responsible_id')
       .notNull()
       .references(() => users.id),
-    status: text('status', { enum: ORDER_STATUSES }).notNull().default('active'),
-    /** Растёт при каждом изменении: защита от тихой перезаписи чужих правок. */
+    /** Сводка по подзаказам: черновик, есть подзаказ в работе, все в архиве. */
+    state: text('state', { enum: ORDER_STATES }).notNull().default('draft'),
+    /** Растёт при правке шапки: защита от тихой перезаписи чужих правок. */
     version: integer('version').notNull().default(0),
     createdBy: integer('created_by')
       .notNull()
       .references(() => users.id),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
-    completedAt: timestamp('completed_at'),
+    /** Удалённый черновик: скрыт отовсюду, журнал о нём остаётся. */
+    deletedAt: timestamp('deleted_at'),
   },
   (t) => [
-    index('orders_status').on(t.status),
+    index('orders_state').on(t.state),
     index('orders_responsible').on(t.responsibleId),
     index('orders_template').on(t.templateId),
   ],
 );
 
-/** Этапы заказа — снимок этапов шаблона на момент создания заказа. */
+/** Этапы заказа — снимок схемы шаблона на момент создания заказа (с переходами). */
 export const orderStages = sqliteTable(
   'order_stages',
   {
@@ -175,19 +192,79 @@ export const orderStages = sqliteTable(
     }),
     name: text('name').notNull(),
     description: text('description').notNull().default(''),
-    executor: text('executor', { enum: STAGE_EXECUTORS }).notNull(),
-    executorRoleId: integer('executor_role_id').references(() => roles.id),
+    executors: text('executors', { mode: 'json' }).$type<StageExecutors>().notNull(),
+    defaultStatusId: integer('default_status_id').references(() => statuses.id),
     fields: text('fields', { mode: 'json' }).$type<StageField[]>().notNull(),
-    values: text('values', { mode: 'json' }).$type<StageValues>().notNull().default({}),
-    status: text('status', { enum: ORDER_STAGE_STATUSES }).notNull().default('pending'),
-    completedBy: integer('completed_by').references(() => users.id),
-    completedAt: timestamp('completed_at'),
+    /** id этапов этого заказа, на которые можно перейти отсюда. */
+    next: text('next', { mode: 'json' }).$type<number[]>().notNull().default([]),
+    toArchive: integer('to_archive', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [uniqueIndex('order_stages_position').on(t.orderId, t.position)],
+);
+
+/** Подзаказ — то, что идёт по схеме: основной, выделение или хвост. */
+export const subOrders = sqliteTable(
+  'sub_orders',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id),
+    parentId: integer('parent_id').references((): AnySQLiteColumn => subOrders.id),
+    kind: text('kind', { enum: SUB_ORDER_KINDS }).notNull(),
+    /** К номеру заказа: пусто у основного, `R` у выделения, `-01` / `R-02` у хвоста. */
+    suffix: text('suffix').notNull(),
+    state: text('state', { enum: SUB_ORDER_STATES }).notNull(),
+    /** Где подзаказ сейчас; пусто — черновик или архив. */
+    currentStageId: integer('current_stage_id').references(() => orderStages.id),
+    statusId: integer('status_id').references(() => statuses.id),
+    /** Растёт при каждом изменении подзаказа. */
+    version: integer('version').notNull().default(0),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
   },
   (t) => [
-    uniqueIndex('order_stages_position').on(t.orderId, t.position),
-    index('order_stages_active').on(t.status, t.executor, t.executorRoleId),
+    uniqueIndex('sub_orders_suffix').on(t.orderId, t.suffix),
+    index('sub_orders_current').on(t.state, t.currentStageId),
   ],
+);
+
+/** Значения полей этапа у подзаказа. */
+export const subOrderStages = sqliteTable(
+  'sub_order_stages',
+  {
+    subOrderId: integer('sub_order_id')
+      .notNull()
+      .references(() => subOrders.id),
+    orderStageId: integer('order_stage_id')
+      .notNull()
+      .references(() => orderStages.id),
+    values: text('values', { mode: 'json' }).$type<StageValues>().notNull().default({}),
+    updatedAt: timestamp('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.subOrderId, t.orderStageId] })],
+);
+
+/** Путь подзаказа: каждый переход — строка; основа для «Вернуть» и истории. */
+export const subOrderMoves = sqliteTable(
+  'sub_order_moves',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    subOrderId: integer('sub_order_id')
+      .notNull()
+      .references(() => subOrders.id),
+    kind: text('kind', { enum: MOVE_KINDS }).notNull(),
+    fromStageId: integer('from_stage_id').references(() => orderStages.id),
+    /** Пусто — архив. */
+    toStageId: integer('to_stage_id').references(() => orderStages.id),
+    comment: text('comment').notNull().default(''),
+    actorId: integer('actor_id').references(() => users.id),
+    at: timestamp('at').notNull(),
+  },
+  (t) => [index('sub_order_moves_sub').on(t.subOrderId)],
 );
 
 export const files = sqliteTable(
@@ -198,6 +275,9 @@ export const files = sqliteTable(
     orderId: integer('order_id')
       .notNull()
       .references(() => orders.id),
+    subOrderId: integer('sub_order_id')
+      .notNull()
+      .references(() => subOrders.id),
     orderStageId: integer('order_stage_id')
       .notNull()
       .references(() => orderStages.id),
@@ -211,7 +291,10 @@ export const files = sqliteTable(
       .references(() => users.id),
     uploadedAt: timestamp('uploaded_at').notNull(),
   },
-  (t) => [index('files_order_stage').on(t.orderStageId)],
+  (t) => [
+    index('files_order').on(t.orderId),
+    index('files_sub_order_stage').on(t.subOrderId, t.orderStageId),
+  ],
 );
 
 /** Журнал событий: только добавление. История заказа — выборка по order_id. */

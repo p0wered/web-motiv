@@ -7,7 +7,7 @@ import { cx, Notice } from '../../components/ui.tsx';
 import { formatDateTime, formatFileSize } from '../../lib/format.ts';
 
 interface FileFieldProps {
-  orderId: number;
+  subOrderId: number;
   stageId: number;
   field: Extract<StageField, { type: 'file' }>;
   files: OrderFile[];
@@ -20,10 +20,10 @@ interface FileFieldProps {
 
 /**
  * Поле с документами: файлы прикрепляются сразу при выборе (черновик этапа сохранять не нужно),
- * открываются в просмотре, скачиваются; удалить можно, пока этап открыт.
+ * открываются в просмотре, скачиваются; удалить можно, пока подзаказ на этом этапе.
  */
 export function FileField({
-  orderId,
+  subOrderId,
   stageId,
   field,
   files,
@@ -33,7 +33,7 @@ export function FileField({
   hideLabel = false,
 }: FileFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const upload = useUploadFile(orderId, stageId, field.id);
+  const upload = useUploadFile(subOrderId, stageId, field.id);
   const remove = useDeleteFile();
   const [uploading, setUploading] = useState(false);
   const canAdd = editable && (field.multiple || files.length === 0);

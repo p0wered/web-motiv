@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { openDb } from './db.ts';
-import { roles, stages, users } from './schema.ts';
+import { statuses, users } from './schema.ts';
 
 /** Код ошибки SQLite из запроса (Drizzle оборачивает её, исходная — в cause). */
 function sqliteErrorCode(run: () => unknown): string | undefined {
@@ -47,31 +47,20 @@ describe('openDb', () => {
     db.$client.close();
   });
 
-  it('этап с исполнителем «роль» требует роль', () => {
+  it('встроенный статус — один на код', () => {
     const db = openDb(path.join(dir, 'check.sqlite'));
     const now = new Date();
-    expect(
-      sqliteErrorCode(() =>
-        db
-          .insert(stages)
-          .values({ name: 'Счёт', executor: 'role', createdAt: now, updatedAt: now })
-          .run(),
-      ),
-    ).toBe('SQLITE_CONSTRAINT_CHECK');
-    const role = db
-      .insert(roles)
-      .values({ name: 'Бухгалтер', permissions: [], createdAt: now, updatedAt: now })
-      .returning()
-      .get();
-    db.insert(stages)
-      .values({
-        name: 'Счёт',
-        executor: 'role',
-        executorRoleId: role.id,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    const cancelled = {
+      name: 'Отменён',
+      color: 'gray' as const,
+      code: 'cancelled',
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.insert(statuses).values(cancelled).run();
+    expect(sqliteErrorCode(() => db.insert(statuses).values(cancelled).run())).toBe(
+      'SQLITE_CONSTRAINT_UNIQUE',
+    );
     db.$client.close();
   });
 });

@@ -1,5 +1,6 @@
 import {
   type CreateOrderRequest,
+  type CreateSubOrderRequest,
   directoryResponseSchema,
   myTasksCountSchema,
   type Order,
@@ -51,7 +52,7 @@ export function useOrder(id: number) {
   });
 }
 
-/** Сотрудники для выбора: поле «Сотрудник», ответственный. */
+/** Сотрудники для выбора: поле «Сотрудник», ответственный, исполнители этапа. */
 export function useDirectory() {
   return useQuery({
     queryKey: ['users', 'directory'],
@@ -70,83 +71,83 @@ function useApplyOrder() {
   };
 }
 
-export function useCreateOrder() {
+/** Мутация, отвечающая свежим заказом. */
+function useOrderMutation<T>(request: (body: T) => Promise<Order>) {
   const apply = useApplyOrder();
-  return useMutation({
-    mutationFn: (body: CreateOrderRequest) =>
-      apiRequest('/orders', { method: 'POST', body, schema: orderSchema }),
-    onSuccess: apply,
-  });
+  return useMutation({ mutationFn: request, onSuccess: apply });
 }
 
-export function useUpdateOrder(id: number) {
-  const apply = useApplyOrder();
-  return useMutation({
-    mutationFn: (body: UpdateOrderRequest) =>
-      apiRequest(`/orders/${id}`, { method: 'PATCH', body, schema: orderSchema }),
-    onSuccess: apply,
-  });
-}
+const post =
+  <T>(path: string, method: 'POST' | 'PUT' | 'PATCH' = 'POST') =>
+  (body: T) =>
+    apiRequest(path, { method, body, schema: orderSchema });
 
-export function useCancelOrder(id: number) {
-  const apply = useApplyOrder();
-  return useMutation({
-    mutationFn: (body: { version: number; reason: string }) =>
-      apiRequest(`/orders/${id}/cancel`, { method: 'POST', body, schema: orderSchema }),
-    onSuccess: apply,
-  });
-}
+export const useCreateOrder = () => useOrderMutation(post<CreateOrderRequest>('/orders'));
 
-export function useSaveStage(orderId: number, stageId: number) {
-  const apply = useApplyOrder();
-  return useMutation({
-    mutationFn: (body: { version: number; values: StageValues }) =>
-      apiRequest(`/orders/${orderId}/stages/${stageId}`, {
-        method: 'PUT',
-        body,
-        schema: orderSchema,
-      }),
-    onSuccess: apply,
-  });
-}
+export const useUpdateOrder = (id: number) =>
+  useOrderMutation(post<UpdateOrderRequest>(`/orders/${id}`, 'PATCH'));
 
-export function useCompleteStage(orderId: number, stageId: number) {
-  const apply = useApplyOrder();
+export const useStartOrder = (id: number) =>
+  useOrderMutation(post<{ version: number }>(`/orders/${id}/start`));
+
+export function useDeleteDraft(id: number) {
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (version: number) =>
-      apiRequest(`/orders/${orderId}/stages/${stageId}/complete`, {
-        method: 'POST',
-        body: { version },
-        schema: orderSchema,
-      }),
-    onSuccess: apply,
-  });
-}
-
-export function useUploadFile(orderId: number, stageId: number, fieldId: string) {
-  const apply = useApplyOrder();
-  return useMutation({
-    mutationFn: (file: File) => {
-      const form = new FormData();
-      form.append('file', file);
-      return apiRequest(`/orders/${orderId}/stages/${stageId}/fields/${fieldId}/files`, {
-        method: 'POST',
-        body: form,
-        schema: orderSchema,
-      });
+      apiRequest(`/orders/${id}?version=${version}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: orderKey(id) });
+      void client.invalidateQueries({ queryKey: ['orders'] });
     },
-    onSuccess: apply,
   });
 }
 
-export function useDeleteFile() {
-  const apply = useApplyOrder();
-  return useMutation({
-    mutationFn: (fileId: string) =>
-      apiRequest(`/files/${fileId}`, { method: 'DELETE', schema: orderSchema }),
-    onSuccess: apply,
+export const useCancelOrder = (id: number) =>
+  useOrderMutation(
+    post<{ version: number; reason: string; subOrderId?: number }>(`/orders/${id}/cancel`),
+  );
+
+export const useCreateSubOrder = (orderId: number) =>
+  useOrderMutation(post<CreateSubOrderRequest>(`/orders/${orderId}/sub-orders`));
+
+export const useSaveStage = (subId: number, stageId: number) =>
+  useOrderMutation(
+    post<{ version: number; values: StageValues }>(`/sub-orders/${subId}/stages/${stageId}`, 'PUT'),
+  );
+
+/** «Готово»: `toStageId = null` — в архив. */
+export const useForward = (subId: number) =>
+  useOrderMutation(
+    post<{ version: number; toStageId: number | null }>(`/sub-orders/${subId}/forward`),
+  );
+
+export const useReturn = (subId: number) =>
+  useOrderMutation(post<{ version: number; comment: string }>(`/sub-orders/${subId}/return`));
+
+export const useUnarchive = (subId: number) =>
+  useOrderMutation(post<{ version: number }>(`/sub-orders/${subId}/unarchive`));
+
+export const useSetStatus = (subId: number) =>
+  useOrderMutation(
+    post<{ version: number; statusId: number | null }>(`/sub-orders/${subId}/status`, 'PUT'),
+  );
+
+export function useUploadFile(subId: number, stageId: number, fieldId: string) {
+  return useOrderMutation((file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return apiRequest(`/sub-orders/${subId}/stages/${stageId}/fields/${fieldId}/files`, {
+      method: 'POST',
+      body: form,
+      schema: orderSchema,
+    });
   });
 }
+
+export const useDeleteFile = () =>
+  useOrderMutation((fileId: string) =>
+    apiRequest(`/files/${fileId}`, { method: 'DELETE', schema: orderSchema }),
+  );
 
 export const fileUrl = (fileId: string, inline = false) =>
   `/api/files/${fileId}${inline ? '?inline=1' : ''}`;

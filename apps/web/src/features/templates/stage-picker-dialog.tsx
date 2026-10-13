@@ -3,17 +3,16 @@ import { Check, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useStages } from '../../api/stages.ts';
-import { Badge } from '../../components/badge.tsx';
 import { Button, buttonClasses } from '../../components/button.tsx';
 import { Dialog } from '../../components/dialog.tsx';
 import { LoadError, Loading } from '../../components/status.tsx';
 import { cx } from '../../components/ui.tsx';
-import { executorLabel } from '../stages/executor-picker.tsx';
+import { executorsLabel } from '../stages/executor-picker.tsx';
 
 interface StagePickerDialogProps {
   open: boolean;
   onClose: () => void;
-  /** Этапы, которые уже в шаблоне, — отмечены и не добавляются второй раз. */
+  /** Этапы, которые уже в схеме, — отмечены и не добавляются второй раз. */
   selected: number[];
   onAdd: (stage: Stage) => void;
 }
@@ -102,13 +101,13 @@ export function StagePickerDialog({ open, onClose, selected, onAdd }: StagePicke
                     >
                       {stage.name}
                     </span>
+                    <span className="block truncate text-xs text-subtle">
+                      {executorsLabel(stage.executors)}
+                    </span>
                   </span>
-                  <Badge tone={stage.executor === 'responsible' ? 'accent' : 'neutral'}>
-                    {executorLabel(stage)}
-                  </Badge>
                   <span className="grid size-5 shrink-0 place-items-center text-subtle">
                     {added ? (
-                      <Check aria-label="Уже в шаблоне" size={15} strokeWidth={2} />
+                      <Check aria-label="Уже в схеме" size={15} strokeWidth={2} />
                     ) : (
                       <Plus aria-hidden size={15} strokeWidth={1.75} />
                     )}

@@ -23,7 +23,8 @@ const GROUP_OPTIONS: SelectOption<GroupFilter>[] = [
   { value: 'user', label: 'Сотрудники' },
   { value: 'role', label: 'Роли' },
   { value: 'stage', label: 'Этапы' },
-  { value: 'template', label: 'Шаблоны' },
+  { value: 'template', label: 'Схемы' },
+  { value: 'status', label: 'Статусы' },
   { value: 'order', label: 'Заказы' },
 ];
 

@@ -23,8 +23,8 @@ async function patch(t: TestApp, headers: Record<string, string>, id: number, pa
   return t.app.inject({ method: 'PATCH', url: `/api/templates/${id}`, headers, payload });
 }
 
-describe('шаблоны', () => {
-  it('создание: этапы в заданном порядке', async () => {
+describe('схемы', () => {
+  it('создание: этапы в заданном порядке, по умолчанию — друг за другом', async () => {
     const { t, boss, ids } = await setup();
     const response = await createTemplate(t, boss, 'Под поставку', [
       ids.priem,
@@ -33,11 +33,54 @@ describe('шаблоны', () => {
     ]);
     expect(response.statusCode).toBe(201);
     expect(names(response.json())).toEqual(['Приём', 'Оплата', 'Счёт']);
+    expect(
+      response
+        .json()
+        .stages.map((s: { next: number[]; toArchive: boolean }) => [s.next, s.toArchive]),
+    ).toEqual([
+      [[ids.oplata], false],
+      [[ids.schet], false],
+      [[], true],
+    ]);
+  });
+
+  it('ветвление: с этапа можно на несколько, ветки сходятся', async () => {
+    const { t, boss, ids } = await setup();
+    const response = await createTemplate(t, boss, 'С развилкой', [
+      { stageId: ids.priem, next: [ids.schet], toArchive: false },
+      { stageId: ids.schet, next: [ids.oplata, ids.otgruzka], toArchive: true },
+      { stageId: ids.oplata, next: [ids.otgruzka], toArchive: false },
+      { stageId: ids.otgruzka, next: [], toArchive: true },
+    ]);
+    expect(response.statusCode).toBe(201);
+    expect(response.json().stages[1]).toMatchObject({
+      name: 'Счёт',
+      next: [ids.oplata, ids.otgruzka],
+      toArchive: true,
+    });
+  });
+
+  it('схема без выхода или с недостижимым этапом — ошибка формы', async () => {
+    const { t, boss, ids } = await setup();
+    const unreachable = await createTemplate(t, boss, 'Обрыв', [
+      { stageId: ids.priem, next: [], toArchive: true },
+      { stageId: ids.schet, next: [], toArchive: true },
+    ]);
+    expect(unreachable.json().fields.stages).toBe('До этапа «Счёт» не дойти от первого');
+    const loop = await createTemplate(t, boss, 'Петля', [
+      { stageId: ids.priem, next: [ids.schet], toArchive: false },
+      { stageId: ids.schet, next: [ids.priem], toArchive: false },
+    ]);
+    expect(loop.json().fields.stages).toBe('С этапа «Приём» заказ не дойдёт до архива');
+    const alien = await createTemplate(t, boss, 'Чужой', [
+      { stageId: ids.priem, next: [ids.otgruzka], toArchive: true },
+    ]);
+    expect(alien.json().fields.stages).toBe('«Приём» ведёт на этап не из этой схемы');
   });
 
   it('без этапов и с повтором этапа — ошибка формы', async () => {
     const { t, boss, ids } = await setup();
-    expect((await createTemplate(t, boss, 'Пустой', [])).json().fields.stageIds).toBe(
+    expect((await createTemplate(t, boss, 'Пустой', [])).json().fields.stages).toBe(
       'Добавьте хотя бы один этап',
     );
     expect((await createTemplate(t, boss, 'Двойной', [ids.priem, ids.priem])).statusCode).toBe(422);
@@ -47,7 +90,11 @@ describe('шаблоны', () => {
     const { t, boss, ids } = await setup();
     const template = (await createTemplate(t, boss, 'Со склада', [ids.priem, ids.schet])).json();
     const updated = await patch(t, boss, template.id, {
-      stageIds: [ids.schet, ids.priem, ids.otgruzka],
+      stages: [
+        { stageId: ids.schet, next: [ids.priem], toArchive: false },
+        { stageId: ids.priem, next: [ids.otgruzka], toArchive: false },
+        { stageId: ids.otgruzka, next: [], toArchive: true },
+      ],
     });
     expect(names(updated.json())).toEqual(['Счёт', 'Приём', 'Отгрузка']);
     const events = (
@@ -56,12 +103,17 @@ describe('шаблоны', () => {
     expect(events.items[0]).toMatchObject({
       action: 'template.updated',
       payload: {
-        changes: { stages: { from: ['Приём', 'Счёт'], to: ['Счёт', 'Приём', 'Отгрузка'] } },
+        changes: {
+          stages: {
+            to: ['Счёт', 'Приём', 'Отгрузка'],
+            scheme: ['Счёт → Приём', 'Приём → Отгрузка', 'Отгрузка → архив'],
+          },
+        },
       },
     });
   });
 
-  it('архивный этап в шаблон не добавить', async () => {
+  it('архивный этап в схему не добавить', async () => {
     const { t, boss, ids } = await setup();
     await t.app.inject({
       method: 'PATCH',
@@ -70,14 +122,14 @@ describe('шаблоны', () => {
       payload: { archived: true },
     });
     const response = await createTemplate(t, boss, 'Заказ', [ids.priem, ids.otgruzka]);
-    expect(response.json().fields.stageIds).toBe('Этап «Отгрузка» в архиве');
+    expect(response.json().fields.stages).toBe('Этап «Отгрузка» в архиве');
   });
 
-  it('архивный шаблон не восстановить, пока его этапы в архиве', async () => {
+  it('архивную схему не восстановить, пока её этапы в архиве', async () => {
     const { t, boss, ids } = await setup();
     const template = (await createTemplate(t, boss, 'Заказ', [ids.priem, ids.schet])).json();
     await patch(t, boss, template.id, { archived: true });
-    // Шаблон в архиве — этап можно архивировать.
+    // Схема в архиве — этап можно архивировать.
     const stageArchived = await t.app.inject({
       method: 'PATCH',
       url: `/api/stages/${ids.schet}`,
@@ -90,7 +142,7 @@ describe('шаблоны', () => {
     expect(restore.json().error).toMatch(/«Счёт»/);
   });
 
-  it('удаление шаблона оставляет этапы в библиотеке', async () => {
+  it('удаление схемы оставляет этапы в библиотеке', async () => {
     const { t, boss, ids } = await setup();
     const template = (await createTemplate(t, boss, 'Заказ', [ids.priem])).json();
     const response = await t.app.inject({
