@@ -1,5 +1,6 @@
-// Документы в полях этапов подзаказа (PLAN.md §7.4): белый список форматов, тип — по сигнатуре содержимого,
-// загрузка потоком во временный файл и атомарный перенос, на диске — UUID вместо имени.
+// Документы заказа (PLAN.md §7.4, REWORK.md §4.7): файлы полей этапов подзаказа с версиями и
+// вложения финансовых записей. Белый список форматов, тип — по сигнатуре содержимого, загрузка
+// потоком во временный файл и атомарный перенос, на диске — UUID вместо имени.
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { rename, rm, stat } from 'node:fs/promises';
@@ -13,13 +14,19 @@ import {
   fileExtension,
   FILES_PER_FIELD_LIMIT,
 } from '@webmotiv/shared';
-import { and, count, eq } from 'drizzle-orm';
+import { eq, max } from 'drizzle-orm';
 import type { AppDb } from '../db/db.ts';
-import { files } from '../db/schema.ts';
+import { financeEntries, files } from '../db/schema.ts';
 import { recordEvent } from '../events/event-log.ts';
 import { HttpError, notFound } from '../http/errors.ts';
 import type { DataPaths } from '../paths.ts';
-import { assertCanAct, type OrdersService, type Viewer } from './orders-service.ts';
+import {
+  assertCanAct,
+  canAct,
+  documentCounts,
+  type OrdersService,
+  type Viewer,
+} from './orders-service.ts';
 
 const SIGNATURES: Record<AllowedFileType['signature'], number[]> = {
   pdf: [0x25, 0x50, 0x44, 0x46, 0x2d], // %PDF-
@@ -42,10 +49,14 @@ export function cleanFileName(name: string): string {
   return clean.slice(-200) || 'файл';
 }
 
+/** Куда файл: в поле этапа подзаказа, новой версией документа, вложением финансовой записи. */
+export type UploadTarget =
+  | { kind: 'field'; subOrderId: number; stageId: number; fieldId: string }
+  | { kind: 'version'; fileId: string }
+  | { kind: 'finance'; entryId: number };
+
 export interface UploadInput {
-  subOrderId: number;
-  stageId: number;
-  fieldId: string;
+  target: UploadTarget;
   fileName: string;
   stream: Readable;
   /** Поток оборвался по лимиту размера (@fastify/multipart). */
@@ -59,6 +70,20 @@ export interface DownloadInfo {
   size: number;
   inline: boolean;
 }
+
+type FileRow = typeof files.$inferSelect;
+
+/** Новая строка файла без того, что известно только после записи на диск, и подписи для журнала. */
+type Placement = Pick<
+  FileRow,
+  | 'orderId'
+  | 'documentId'
+  | 'version'
+  | 'subOrderId'
+  | 'orderStageId'
+  | 'fieldId'
+  | 'financeEntryId'
+> & { number: string; subOrder: string | null; stage: string | null };
 
 export class FilesService {
   private readonly db: AppDb;
@@ -77,7 +102,7 @@ export class FilesService {
     const extension = fileExtension(name);
     const type = ALLOWED_FILE_TYPES[extension];
     // Поток нужно дочитать или уничтожить, иначе запрос зависнет.
-    const reject = (error: HttpError) => {
+    const reject = (error: unknown) => {
       input.stream.resume();
       return error;
     };
@@ -89,28 +114,14 @@ export class FilesService {
         ),
       );
     }
-
-    const { order, sub, stage, field } = this.target(input, viewer, reject);
-    const existing =
-      this.db
-        .select({ count: count() })
-        .from(files)
-        .where(
-          and(
-            eq(files.subOrderId, sub.id),
-            eq(files.orderStageId, stage.id),
-            eq(files.fieldId, field.id),
-          ),
-        )
-        .get()?.count ?? 0;
-    if (field.type === 'file' && !field.multiple && existing >= 1) {
-      throw reject(new HttpError(409, 'В это поле — один файл. Удалите прежний, чтобы заменить.'));
-    }
-    if (existing >= FILES_PER_FIELD_LIMIT) {
-      throw reject(new HttpError(409, `Не больше ${FILES_PER_FIELD_LIMIT} файлов в поле.`));
-    }
-
     const id = randomUUID();
+    let placement: Placement;
+    try {
+      placement = this.place(input.target, id, viewer);
+    } catch (error) {
+      throw reject(error);
+    }
+
     const tmpPath = path.join(this.paths.tmpDir, `${id}.upload`);
     const hash = createHash('sha256');
     let size = 0;
@@ -141,14 +152,12 @@ export class FilesService {
       throw error;
     }
 
+    const { number, subOrder, stage, ...row } = placement;
     this.db.transaction((tx) => {
       tx.insert(files)
         .values({
           id,
-          orderId: order.id,
-          subOrderId: sub.id,
-          orderStageId: stage.id,
-          fieldId: field.id,
+          ...row,
           originalName: name,
           mime: type.mime,
           size,
@@ -157,53 +166,85 @@ export class FilesService {
           uploadedAt: new Date(),
         })
         .run();
+      const { order } = this.orders.load(tx, row.orderId, viewer);
+      this.orders.touchOrder(tx, order);
       recordEvent(tx, {
         actorId: viewer.id,
         action: 'order.file_uploaded',
         entityType: 'file',
         entityId: id,
-        orderId: order.id,
+        orderId: row.orderId,
         ip: viewer.ip,
         payload: {
-          number: order.number,
-          subOrder: `${order.number}${sub.suffix}`,
-          stage: stage.name,
-          field: field.label,
+          number,
+          ...(subOrder ? { subOrder } : {}),
+          ...(stage ? { stage } : {}),
+          ...(row.financeEntryId !== null ? { finance: true } : {}),
           name,
+          version: row.version,
         },
       });
     });
-    return order.id;
+    return row.orderId;
   }
 
-  /** Удалить файл можно, пока подзаказ на его этапе, — тому, кто на этом этапе работает. */
+  /** Удалить: документ поля (все версии) — пока подзаказ на этом этапе; вложение — по праву. */
   async delete(fileId: string, viewer: Viewer): Promise<number> {
-    const { file, order, sub, stage } = this.load(fileId, viewer);
-    assertCanAct(viewer, order, sub, stage);
+    const file = this.load(fileId, viewer);
+    const { order } = file;
+    if (file.row.financeEntryId !== null) {
+      this.assertFinanceEdit(viewer);
+    } else {
+      if (!file.sub || !file.stage) throw notFound('Файл не найден');
+      assertCanAct(viewer, order, file.sub, file.stage);
+    }
+    const versions = this.db
+      .select()
+      .from(files)
+      .where(eq(files.documentId, file.row.documentId))
+      .all();
     this.db.transaction((tx) => {
-      tx.delete(files).where(eq(files.id, file.id)).run();
+      tx.delete(files).where(eq(files.documentId, file.row.documentId)).run();
+      this.orders.touchOrder(tx, order);
       recordEvent(tx, {
         actorId: viewer.id,
         action: 'order.file_deleted',
         entityType: 'file',
-        entityId: file.id,
+        entityId: file.row.documentId,
         orderId: order.id,
         ip: viewer.ip,
         payload: {
           number: order.number,
-          subOrder: `${order.number}${sub.suffix}`,
-          stage: stage.name,
-          name: file.originalName,
+          ...(file.sub ? { subOrder: `${order.number}${file.sub.suffix}` } : {}),
+          ...(file.stage ? { stage: file.stage.name } : { finance: true }),
+          name: file.row.originalName,
+          versions: versions.length,
         },
       });
     });
-    await rm(path.join(this.paths.filesDir, file.id), { force: true });
+    for (const version of versions) {
+      await rm(path.join(this.paths.filesDir, version.id), { force: true });
+    }
     return order.id;
+  }
+
+  /** Удалить все файлы финансовой записи — вместе с ней (в её транзакции). */
+  filesOfEntry(entryId: number): string[] {
+    return this.db
+      .select({ id: files.id })
+      .from(files)
+      .where(eq(files.financeEntryId, entryId))
+      .all()
+      .map((row) => row.id);
+  }
+
+  async removeFromDisk(ids: string[]): Promise<void> {
+    for (const id of ids) await rm(path.join(this.paths.filesDir, id), { force: true });
   }
 
   /** Файл для отдачи: только тому, кто видит заказ. Каждое скачивание — в журнал. */
   async download(fileId: string, inline: boolean, viewer: Viewer): Promise<DownloadInfo> {
-    const { file, order, sub, stage } = this.load(fileId, viewer);
+    const { row: file, order, sub, stage } = this.load(fileId, viewer);
     const type = ALLOWED_FILE_TYPES[fileExtension(file.originalName)];
     const filePath = path.join(this.paths.filesDir, file.id);
     const info = await stat(filePath).catch(() => null);
@@ -217,9 +258,10 @@ export class FilesService {
       ip: viewer.ip,
       payload: {
         number: order.number,
-        subOrder: `${order.number}${sub.suffix}`,
-        stage: stage.name,
+        ...(sub ? { subOrder: `${order.number}${sub.suffix}` } : {}),
+        ...(stage ? { stage: stage.name } : {}),
         name: file.originalName,
+        version: file.version,
         inline,
       },
     });
@@ -237,32 +279,134 @@ export class FilesService {
     return createReadStream(filePath);
   }
 
-  /** Файл, его подзаказ, заказ и этап — если сотрудник видит заказ; иначе 404. */
+  /** Файл с заказом (и подзаказом, этапом) — если сотрудник видит заказ; иначе 404. */
   private load(fileId: string, viewer: Viewer) {
-    const file = this.db.select().from(files).where(eq(files.id, fileId)).get();
-    if (!file) throw notFound('Файл не найден');
+    const row = this.db.select().from(files).where(eq(files.id, fileId)).get();
+    if (!row) throw notFound('Файл не найден');
     try {
-      const { order, sub, stages } = this.orders.loadSub(this.db, file.subOrderId, viewer);
-      const stage = stages.find((row) => row.id === file.orderStageId);
-      if (!stage) throw notFound('Файл не найден');
-      return { file, order, sub, stage };
+      if (row.subOrderId === null) {
+        const { order } = this.orders.load(this.db, row.orderId, viewer);
+        return { row, order, sub: null, stage: null };
+      }
+      const { order, sub, stages } = this.orders.loadSub(this.db, row.subOrderId, viewer);
+      const stage = stages.find((item) => item.id === row.orderStageId) ?? null;
+      return { row, order, sub, stage, stages };
     } catch (error) {
       if (error instanceof HttpError && error.statusCode === 404) throw notFound('Файл не найден');
       throw error;
     }
   }
 
-  private target(input: UploadInput, viewer: Viewer, reject: (error: HttpError) => HttpError) {
-    try {
-      const { order, sub, stages } = this.orders.loadSub(this.db, input.subOrderId, viewer);
-      const stage = stages.find((row) => row.id === input.stageId);
-      if (!stage) throw notFound('Этап не найден');
-      assertCanAct(viewer, order, sub, stage);
-      const field = stage.fields.find((item) => item.id === input.fieldId);
-      if (!field || field.type !== 'file') throw notFound('В этапе нет такого поля для файлов');
-      return { order, sub, stage, field };
-    } catch (error) {
-      throw error instanceof HttpError ? reject(error) : error;
+  private assertFinanceEdit(viewer: Viewer): void {
+    if (!viewer.permissions.has('finance.edit')) {
+      throw new HttpError(403, 'Оплаты и отгрузки вносит сотрудник с правом на финансы.');
+    }
+  }
+
+  /** Где окажется новый файл и можно ли его туда положить. */
+  private place(target: UploadTarget, id: string, viewer: Viewer): Placement {
+    switch (target.kind) {
+      case 'field': {
+        const { order, sub, stages } = this.orders.loadSub(this.db, target.subOrderId, viewer);
+        const stage = stages.find((row) => row.id === target.stageId);
+        if (!stage) throw notFound('Этап не найден');
+        assertCanAct(viewer, order, sub, stage);
+        const field = stage.fields.find((item) => item.id === target.fieldId);
+        if (!field || field.type !== 'file') throw notFound('В этапе нет такого поля для файлов');
+        const existing = documentCounts(this.db, sub.id, stage.id).get(field.id) ?? 0;
+        if (!field.multiple && existing >= 1) {
+          throw new HttpError(
+            409,
+            'В это поле — один файл. Загрузите новую версию или удалите прежний.',
+          );
+        }
+        if (existing >= FILES_PER_FIELD_LIMIT) {
+          throw new HttpError(409, `Не больше ${FILES_PER_FIELD_LIMIT} файлов в поле.`);
+        }
+        return {
+          orderId: order.id,
+          documentId: id,
+          version: 1,
+          subOrderId: sub.id,
+          orderStageId: stage.id,
+          fieldId: field.id,
+          financeEntryId: null,
+          number: order.number,
+          subOrder: `${order.number}${sub.suffix}`,
+          stage: stage.name,
+        };
+      }
+      case 'version': {
+        const file = this.load(target.fileId, viewer);
+        if (file.row.financeEntryId !== null) {
+          this.assertFinanceEdit(viewer);
+        } else {
+          // Документы подзаказа правит тот, кто сейчас работает с ним, — любой его документ.
+          const current = file.stages?.find((stage) => stage.id === file.sub?.currentStageId);
+          if (!file.sub || !canAct(viewer, file.order, file.sub, current)) {
+            throw new HttpError(
+              403,
+              'Новую версию загружает тот, кто сейчас работает с подзаказом, или ответственный.',
+            );
+          }
+        }
+        const last =
+          this.db
+            .select({ version: max(files.version) })
+            .from(files)
+            .where(eq(files.documentId, file.row.documentId))
+            .get()?.version ?? 0;
+        return {
+          orderId: file.order.id,
+          documentId: file.row.documentId,
+          version: last + 1,
+          subOrderId: file.row.subOrderId,
+          orderStageId: file.row.orderStageId,
+          fieldId: file.row.fieldId,
+          financeEntryId: file.row.financeEntryId,
+          number: file.order.number,
+          subOrder: file.sub ? `${file.order.number}${file.sub.suffix}` : null,
+          stage: file.stage?.name ?? null,
+        };
+      }
+      case 'finance': {
+        const entry = this.db
+          .select()
+          .from(financeEntries)
+          .where(eq(financeEntries.id, target.entryId))
+          .get();
+        if (!entry) throw notFound('Запись не найдена');
+        let order;
+        try {
+          order = this.orders.load(this.db, entry.orderId, viewer).order;
+        } catch {
+          throw notFound('Запись не найдена');
+        }
+        this.assertFinanceEdit(viewer);
+        const documents = new Set(
+          this.db
+            .select({ documentId: files.documentId })
+            .from(files)
+            .where(eq(files.financeEntryId, entry.id))
+            .all()
+            .map((row) => row.documentId),
+        );
+        if (documents.size >= FILES_PER_FIELD_LIMIT) {
+          throw new HttpError(409, `Не больше ${FILES_PER_FIELD_LIMIT} файлов у записи.`);
+        }
+        return {
+          orderId: order.id,
+          documentId: id,
+          version: 1,
+          subOrderId: null,
+          orderStageId: null,
+          fieldId: null,
+          financeEntryId: entry.id,
+          number: order.number,
+          subOrder: null,
+          stage: null,
+        };
+      }
     }
   }
 }

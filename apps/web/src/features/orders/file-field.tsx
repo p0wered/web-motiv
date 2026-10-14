@@ -20,7 +20,7 @@ interface FileFieldProps {
 
 /**
  * Поле с документами: файлы прикрепляются сразу при выборе (черновик этапа сохранять не нужно),
- * открываются в просмотре, скачиваются; удалить можно, пока подзаказ на этом этапе.
+ * открываются в просмотре, скачиваются; удалить можно, пока подзаказ на этом этапе. Новые версии — в блоке «Документы».
  */
 export function FileField({
   subOrderId,
@@ -74,6 +74,11 @@ export function FileField({
               >
                 {file.name}
               </button>
+              {file.version > 1 && (
+                <span className="tabular shrink-0 text-xs text-subtle" title="Номер версии">
+                  в. {file.version}
+                </span>
+              )}
               <span className="tabular shrink-0 text-xs text-subtle">
                 {formatFileSize(file.size)}
               </span>

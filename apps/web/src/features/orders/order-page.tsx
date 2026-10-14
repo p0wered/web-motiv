@@ -10,18 +10,21 @@ import { Page } from '../../components/page.tsx';
 import { LoadError, Loading } from '../../components/status.tsx';
 import { CARD, cx, Notice } from '../../components/ui.tsx';
 import { StatusDot } from '../statuses/status-badge.tsx';
-import { OrderHistory } from './order-history.tsx';
+import { DocumentsSection } from './documents-section.tsx';
+import { FinanceSection } from './finance-section.tsx';
+import { OrderActions } from './order-actions.tsx';
+import { OrderFeed } from './order-history.tsx';
 import { OrderInfo } from './order-info.tsx';
 import { OrderStateBadge } from './order-status.tsx';
 import { StageList } from './stage-list.tsx';
 import { StagePanel } from './stage-panel.tsx';
-import { SubOrderPanel } from './sub-order-panel.tsx';
 import { defaultStageId } from './sub-order.ts';
 
 /**
- * Карточка заказа: переключатель подзаказов; слева — этапы схемы и путь выбранного подзаказа,
- * в центре — выбранный этап, справа — шапка заказа, подзаказ и история. Выбор подзаказа и
- * этапа хранится в адресе (?sub=, ?stage=); по умолчанию — основной подзаказ на текущем этапе.
+ * Карточка заказа (REWORK.md §5.3): переключатель подзаказов; слева — этапы схемы и путь
+ * выбранного подзаказа, в центре — выбранный этап и документы подзаказа, справа — заказ,
+ * финансы и лента. Действия — меню в шапке. Выбор подзаказа и этапа хранится в адресе
+ * (?sub=, ?stage=); по умолчанию — основной подзаказ на текущем этапе.
  */
 export function OrderPage() {
   const id = Number(useParams().id);
@@ -57,6 +60,17 @@ export function OrderPage() {
         )
       }
       back={{ to: data?.state === 'draft' ? '/orders?view=drafts' : '/orders', label: 'Заказы' }}
+      actions={
+        data &&
+        sub && (
+          <OrderActions
+            order={data}
+            sub={sub}
+            users={users.data ?? []}
+            onSubCreated={(subId) => select({ sub: subId })}
+          />
+        )
+      }
     >
       {order.isPending && <Loading />}
       {order.isError && <LoadError error={order.error} onRetry={() => void order.refetch()} />}
@@ -69,7 +83,7 @@ export function OrderPage() {
         />
       )}
       {data && sub && (
-        <div className="grid items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_300px]">
+        <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_320px]">
           {/* Прилипает только в три колонки: в две под ним идут шапка и история во всю ширину. */}
           <div className="xl:sticky xl:top-6">
             <StageList
@@ -81,24 +95,23 @@ export function OrderPage() {
               }
             />
           </div>
-          {stage ? (
-            <StagePanel
-              key={`${sub.id}-${stage.id}`}
-              order={data}
-              sub={sub}
-              stage={stage}
-              users={users.data ?? []}
-              onMoved={() => select({ sub: sub.id })}
-            />
-          ) : (
-            <div />
-          )}
-          <div className="flex flex-col gap-6 lg:col-span-2 xl:col-span-1">
-            <OrderInfo order={data} users={users.data ?? []} />
-            {data.state !== 'draft' && (
-              <SubOrderPanel order={data} sub={sub} onCreated={(subId) => select({ sub: subId })} />
+          <div className="flex min-w-0 flex-col gap-6">
+            {stage && (
+              <StagePanel
+                key={`${sub.id}-${stage.id}`}
+                order={data}
+                sub={sub}
+                stage={stage}
+                users={users.data ?? []}
+                onMoved={() => select({ sub: sub.id })}
+              />
             )}
-            <OrderHistory events={data.history} />
+            {data.state !== 'draft' && <DocumentsSection order={data} sub={sub} />}
+          </div>
+          <div className="flex flex-col gap-6 lg:col-span-2 xl:col-span-1">
+            <OrderInfo order={data} sub={sub} />
+            {data.state !== 'draft' && <FinanceSection order={data} />}
+            <OrderFeed order={data} />
           </div>
         </div>
       )}

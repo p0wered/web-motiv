@@ -1,6 +1,7 @@
 // Схема БД (PLAN.md §4, REWORK.md §4.9). Миграции генерирует drizzle-kit: `npm run db:generate`.
 // До первого релиза схему можно менять как угодно и пересоздавать миграции заново.
 import {
+  FINANCE_KINDS,
   MOVE_KINDS,
   ORDER_STATES,
   type Permission,
@@ -14,6 +15,7 @@ import {
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import {
+  check,
   index,
   integer,
   primaryKey,
@@ -267,6 +269,71 @@ export const subOrderMoves = sqliteTable(
   (t) => [index('sub_order_moves_sub').on(t.subOrderId)],
 );
 
+/** Валюты финансовых записей. */
+export const currencies = sqliteTable('currencies', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  /** Код ISO 4217: RUB, USD, CNY. */
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  archivedAt: timestamp('archived_at'),
+  createdAt: timestamp('created_at').notNull(),
+  updatedAt: timestamp('updated_at').notNull(),
+});
+
+/**
+ * Финансы заказа (REWORK.md §4.8): оплаты и отгрузки. Общие для всех подзаказов, с этапами не
+ * связаны — правятся при любом положении заказа.
+ */
+export const financeEntries = sqliteTable(
+  'finance_entries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id),
+    /** Если запись относится к одному подзаказу (например, к выделению на другое юрлицо). */
+    subOrderId: integer('sub_order_id').references(() => subOrders.id),
+    kind: text('kind', { enum: FINANCE_KINDS }).notNull(),
+    /** В копейках (центах): без ошибок округления. */
+    amount: integer('amount').notNull(),
+    currencyId: integer('currency_id')
+      .notNull()
+      .references(() => currencies.id),
+    /** Дата операции `ГГГГ-ММ-ДД`. */
+    date: text('date').notNull(),
+    comment: text('comment').notNull().default(''),
+    version: integer('version').notNull().default(0),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+  },
+  (t) => [index('finance_entries_order').on(t.orderId)],
+);
+
+/** Комментарии к заказу; можно отметить подзаказ. */
+export const comments = sqliteTable(
+  'comments',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id),
+    subOrderId: integer('sub_order_id').references(() => subOrders.id),
+    authorId: integer('author_id')
+      .notNull()
+      .references(() => users.id),
+    text: text('text').notNull(),
+    createdAt: timestamp('created_at').notNull(),
+  },
+  (t) => [index('comments_order').on(t.orderId)],
+);
+
+/**
+ * Файлы — версии документов. Документ (`document_id`) — либо файл поля этапа подзаказа, либо
+ * вложение финансовой записи. Старые версии остаются только для чтения.
+ */
 export const files = sqliteTable(
   'files',
   {
@@ -275,13 +342,13 @@ export const files = sqliteTable(
     orderId: integer('order_id')
       .notNull()
       .references(() => orders.id),
-    subOrderId: integer('sub_order_id')
-      .notNull()
-      .references(() => subOrders.id),
-    orderStageId: integer('order_stage_id')
-      .notNull()
-      .references(() => orderStages.id),
-    fieldId: text('field_id').notNull(),
+    /** Общий id всех версий документа — id его первой версии. */
+    documentId: text('document_id').notNull(),
+    version: integer('version').notNull(),
+    subOrderId: integer('sub_order_id').references(() => subOrders.id),
+    orderStageId: integer('order_stage_id').references(() => orderStages.id),
+    fieldId: text('field_id'),
+    financeEntryId: integer('finance_entry_id').references(() => financeEntries.id),
     originalName: text('original_name').notNull(),
     mime: text('mime').notNull(),
     size: integer('size').notNull(),
@@ -293,7 +360,14 @@ export const files = sqliteTable(
   },
   (t) => [
     index('files_order').on(t.orderId),
+    index('files_document').on(t.documentId),
     index('files_sub_order_stage').on(t.subOrderId, t.orderStageId),
+    index('files_finance').on(t.financeEntryId),
+    uniqueIndex('files_document_version').on(t.documentId, t.version),
+    check(
+      'files_owner',
+      sql`(${t.financeEntryId} IS NOT NULL) <> (${t.subOrderId} IS NOT NULL AND ${t.orderStageId} IS NOT NULL AND ${t.fieldId} IS NOT NULL)`,
+    ),
   ],
 );
 

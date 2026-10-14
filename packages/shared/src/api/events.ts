@@ -42,6 +42,15 @@ export const EVENT_ACTIONS = [
   'status.archived',
   'status.restored',
   'status.deleted',
+  'order.finance_added',
+  'order.finance_updated',
+  'order.finance_deleted',
+  'order.comment_added',
+  'currency.created',
+  'currency.updated',
+  'currency.archived',
+  'currency.restored',
+  'currency.deleted',
 ] as const;
 
 export type EventAction = (typeof EVENT_ACTIONS)[number];
@@ -54,6 +63,7 @@ export const EVENT_GROUPS = [
   'stage',
   'template',
   'status',
+  'currency',
   'order',
 ] as const;
 export type EventGroup = (typeof EVENT_GROUPS)[number];

@@ -1,11 +1,23 @@
-import type { AuditEvent } from '@webmotiv/shared';
+import type { AuditEvent, Comment, Order } from '@webmotiv/shared';
+import { Send } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { useAddComment } from '../../api/orders.ts';
+import { Button } from '../../components/button.tsx';
 import { Section } from '../../components/section.tsx';
-import { cx } from '../../components/ui.tsx';
-import { formatDateTime } from '../../lib/format.ts';
+import { Segmented } from '../../components/segmented.tsx';
+import { Select } from '../../components/select.tsx';
+import { TextArea } from '../../components/textarea.tsx';
+import { cx, Field, Notice } from '../../components/ui.tsx';
+import { formatDateTime, formatMoney, shortName } from '../../lib/format.ts';
 
 type Payload = Record<string, unknown>;
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 const list = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
+
+/** «Оплата 12 500,00 ₽». */
+function finance(payload: Payload): string {
+  return `${str(payload.kind)} ${formatMoney(Number(payload.amount ?? 0), str(payload.currency))}`;
+}
 
 /** Событие заказа коротко: номер заказа здесь не нужен — мы и так в нём. */
 function describe(event: AuditEvent): string {
@@ -45,10 +57,21 @@ function describe(event: AuditEvent): string {
     }
     case 'order.cancelled':
       return `Отменено: ${list(payload.subOrders).join(', ')}${str(payload.reason) ? ` — ${str(payload.reason)}` : ''}`;
-    case 'order.file_uploaded':
-      return `${of}«${str(payload.stage)}»: прикреплён файл ${str(payload.name)}`;
+    case 'order.file_uploaded': {
+      const version =
+        Number(payload.version ?? 1) > 1 ? ` — версия ${String(payload.version)}` : '';
+      if (payload.finance) return `Финансы: прикреплён файл ${str(payload.name)}`;
+      return `${of}«${str(payload.stage)}»: прикреплён файл ${str(payload.name)}${version}`;
+    }
     case 'order.file_deleted':
+      if (payload.finance) return `Финансы: удалён файл ${str(payload.name)}`;
       return `${of}«${str(payload.stage)}»: удалён файл ${str(payload.name)}`;
+    case 'order.finance_added':
+      return `${finance(payload)} — внесено`;
+    case 'order.finance_updated':
+      return `${finance(payload)} — изменено`;
+    case 'order.finance_deleted':
+      return `${finance(payload)} — удалено`;
     case 'order.file_downloaded':
       return `${payload.inline ? 'Открыт' : 'Скачан'} файл ${str(payload.name)}`;
     default:
@@ -58,31 +81,166 @@ function describe(event: AuditEvent): string {
 
 const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase('ru') + text.slice(1);
 
-/** История заказа: кто и что делал, от новых к старым. Просмотры файлов — тоже здесь. */
-export function OrderHistory({ events }: { events: AuditEvent[] }) {
+type Item =
+  | { kind: 'event'; at: string; event: AuditEvent }
+  | { kind: 'comment'; at: string; comment: Comment };
+
+type Filter = 'all' | 'comments';
+
+/**
+ * Лента заказа: события и комментарии вперемешку, от новых к старым. Просмотры файлов — тоже
+ * здесь, приглушённо; о комментариях журнал помнит отдельно — в ленте они только раз.
+ */
+const FEED_PAGE = 15;
+
+export function OrderFeed({ order }: { order: Order }) {
+  const [filter, setFilter] = useState<Filter>('all');
+  const [limit, setLimit] = useState(FEED_PAGE);
+  const subNumber = (id: number | null) =>
+    order.subOrders.length > 1 ? order.subOrders.find((sub) => sub.id === id)?.number : undefined;
+  const items: Item[] = [
+    ...order.comments.map((comment): Item => ({ kind: 'comment', at: comment.createdAt, comment })),
+    ...(filter === 'all'
+      ? order.history
+          .filter((event) => event.action !== 'order.comment_added')
+          .map((event): Item => ({ kind: 'event', at: event.at, event }))
+      : []),
+  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+
   return (
-    <Section title="История">
-      {events.length === 0 ? (
-        <p className="text-[13px] text-subtle">Пока пусто.</p>
-      ) : (
-        <ol className="flex flex-col gap-3">
-          {events.map((event) => (
-            <li key={event.id} className="flex flex-col gap-0.5">
-              <span
-                className={cx(
-                  'text-sm',
-                  event.action === 'order.file_downloaded' ? 'text-muted' : 'text-fg',
-                )}
-              >
-                {capitalize(describe(event))}
-              </span>
-              <span className="text-xs text-subtle">
-                {event.actor?.fullName ?? 'Система'} · {formatDateTime(event.at)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
+    <Section
+      title="Лента"
+      aside={
+        <Segmented
+          label="Что показать в ленте"
+          value={filter}
+          onChange={setFilter}
+          segments={[
+            { value: 'all', label: 'Всё' },
+            { value: 'comments', label: 'Комментарии', count: order.comments.length },
+          ]}
+        />
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {order.state !== 'draft' || order.canStart ? <Composer order={order} /> : null}
+        {items.length === 0 ? (
+          <p className="text-[13px] text-subtle">Пока пусто.</p>
+        ) : (
+          <ol className="flex flex-col gap-3">
+            {items.slice(0, limit).map((item) =>
+              item.kind === 'comment' ? (
+                <li
+                  key={`c${item.comment.id}`}
+                  className="flex flex-col gap-1 rounded-lg bg-sunken px-3 py-2"
+                >
+                  <span className="flex items-baseline justify-between gap-2 text-xs text-subtle">
+                    <span className="truncate font-medium text-fg">
+                      {item.comment.author ? shortName(item.comment.author.fullName) : 'Сотрудник'}
+                      {subNumber(item.comment.subOrderId) && (
+                        <span className="font-normal text-subtle">
+                          {' '}
+                          · {subNumber(item.comment.subOrderId)}
+                        </span>
+                      )}
+                    </span>
+                    <span className="shrink-0">{formatDateTime(item.comment.createdAt)}</span>
+                  </span>
+                  <span className="text-sm break-words whitespace-pre-wrap text-fg">
+                    {item.comment.text}
+                  </span>
+                </li>
+              ) : (
+                <li key={`e${item.event.id}`} className="flex flex-col gap-0.5 px-1">
+                  <span
+                    className={cx(
+                      'text-sm',
+                      item.event.action === 'order.file_downloaded' ? 'text-muted' : 'text-fg',
+                    )}
+                  >
+                    {capitalize(describe(item.event))}
+                  </span>
+                  <span className="text-xs text-subtle">
+                    {item.event.actor?.fullName ?? 'Система'} · {formatDateTime(item.event.at)}
+                  </span>
+                </li>
+              ),
+            )}
+          </ol>
+        )}
+        {items.length > limit && (
+          <Button
+            variant="ghost"
+            className="self-start"
+            onClick={() => setLimit(limit + FEED_PAGE * 2)}
+          >
+            Показать ещё · {items.length - limit}
+          </Button>
+        )}
+      </div>
     </Section>
+  );
+}
+
+/** Новый комментарий: к заказу целиком или к одному подзаказу. */
+function Composer({ order }: { order: Order }) {
+  const add = useAddComment(order.id);
+  const [text, setText] = useState('');
+  const [subOrderId, setSubOrderId] = useState('');
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (add.isPending || text.trim() === '') return;
+    add.mutate(
+      { text: text.trim(), subOrderId: subOrderId ? Number(subOrderId) : null },
+      { onSuccess: () => setText('') },
+    );
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-2">
+      <Field label="Комментарий">
+        {({ id }) => (
+          <TextArea
+            id={id}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              // Ctrl/⌘ + Enter — отправить, как в мессенджерах.
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event);
+            }}
+          />
+        )}
+      </Field>
+      <div className="flex items-center justify-end gap-2">
+        {order.subOrders.length > 1 && (
+          <div className="relative min-w-0 flex-1">
+            <Select
+              id="comment-sub-order"
+              aria-label="К чему комментарий"
+              value={subOrderId}
+              options={[
+                { value: '', label: 'К заказу' },
+                ...order.subOrders.map((sub) => ({
+                  value: String(sub.id),
+                  label: `К ${sub.number}`,
+                })),
+              ]}
+              onChange={setSubOrderId}
+              className="h-9! pt-0! text-[13px]"
+            />
+          </div>
+        )}
+        <Button
+          variant="primary"
+          type="submit"
+          icon={Send}
+          disabled={add.isPending || text.trim() === ''}
+        >
+          Отправить
+        </Button>
+      </div>
+      {add.isError && <Notice tone="error">{add.error.message}</Notice>}
+    </form>
   );
 }

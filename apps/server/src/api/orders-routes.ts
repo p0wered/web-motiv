@@ -1,5 +1,7 @@
 import {
   cancelOrderRequestSchema,
+  createCommentRequestSchema,
+  createFinanceEntryRequestSchema,
   createOrderRequestSchema,
   createSubOrderRequestSchema,
   FILE_SIZE_LIMIT,
@@ -12,13 +14,15 @@ import {
   setStatusRequestSchema,
   subOrderStageParamsSchema,
   subOrderVersionRequestSchema,
+  updateFinanceEntryRequestSchema,
   updateOrderRequestSchema,
 } from '@webmotiv/shared';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireAuth } from '../auth/access.ts';
 import { HttpError, parseInput, parseParams } from '../http/errors.ts';
-import type { FilesService } from '../orders/files-service.ts';
+import type { FinanceService } from '../finance/finance-service.ts';
+import type { FilesService, UploadTarget } from '../orders/files-service.ts';
 import type { OrdersService, Viewer } from '../orders/orders-service.ts';
 
 export const viewerOf = (request: FastifyRequest): Viewer => {
@@ -56,6 +60,7 @@ export function registerOrdersRoutes(
   api: FastifyInstance,
   orders: OrdersService,
   files: FilesService,
+  finance: FinanceService,
 ): void {
   // Видимость и исполнитель этапа проверяются внутри: маршрут открыт любому вошедшему.
   const anyone = { config: { access: 'authenticated' as const } };
@@ -63,6 +68,9 @@ export function registerOrdersRoutes(
   api.get('/orders', anyone, async (request) =>
     orders.list(parseParams(ordersQuerySchema, request.query), viewerOf(request)),
   );
+
+  // Названия этапов библиотеки — для фильтра «этап» в списке; сама библиотека — у настройщиков.
+  api.get('/orders/stage-options', anyone, async () => orders.stageOptions());
 
   api.get('/orders/tasks/count', anyone, async (request) => ({
     count: orders.taskCount(viewerOf(request)),
@@ -143,29 +151,72 @@ export function registerOrdersRoutes(
     );
   });
 
+  /** Файл из multipart-запроса — в нужное место; ответ — свежий заказ. */
+  const receive = async (request: FastifyRequest, reply: FastifyReply, target: UploadTarget) => {
+    if (!request.isMultipart()) throw new HttpError(415, 'Ожидается файл.');
+    const data = await request.file({ limits: { fileSize: FILE_SIZE_LIMIT, files: 1 } });
+    if (!data) throw new HttpError(422, 'Файл не выбран.');
+    const viewer = viewerOf(request);
+    const orderId = await files.upload(
+      {
+        target,
+        fileName: data.filename,
+        stream: data.file,
+        truncated: () => data.file.truncated,
+      },
+      viewer,
+    );
+    return reply.code(201).send(orders.get(orderId, viewer));
+  };
+
   api.post(
     '/sub-orders/:id/stages/:stageId/fields/:fieldId/files',
     anyone,
     async (request, reply) => {
       const { id, stageId, fieldId } = parseParams(uploadParamsSchema, request.params);
-      if (!request.isMultipart()) throw new HttpError(415, 'Ожидается файл.');
-      const data = await request.file({ limits: { fileSize: FILE_SIZE_LIMIT, files: 1 } });
-      if (!data) throw new HttpError(422, 'Файл не выбран.');
-      const viewer = viewerOf(request);
-      const orderId = await files.upload(
-        {
-          subOrderId: id,
-          stageId,
-          fieldId,
-          fileName: data.filename,
-          stream: data.file,
-          truncated: () => data.file.truncated,
-        },
-        viewer,
-      );
-      return reply.code(201).send(orders.get(orderId, viewer));
+      return receive(request, reply, { kind: 'field', subOrderId: id, stageId, fieldId });
     },
   );
+
+  // Новая версия документа: подзаказа — тому, кто с ним сейчас работает; вложения — по праву.
+  api.post('/files/:fileId/versions', anyone, async (request, reply) => {
+    const { fileId } = parseParams(fileParamsSchema, request.params);
+    return receive(request, reply, { kind: 'version', fileId });
+  });
+
+  // Финансы: видят все, кто видит заказ; вносят и правят — с правом, при любом этапе.
+  const financeAccess = { config: { access: 'finance.edit' as const } };
+
+  api.post('/orders/:id/finance', financeAccess, async (request, reply) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    const viewer = viewerOf(request);
+    const body = parseInput(createFinanceEntryRequestSchema, request.body);
+    return reply.code(201).send(orders.get(finance.create(id, body, viewer), viewer));
+  });
+
+  api.put('/finance/:id', financeAccess, async (request) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    const viewer = viewerOf(request);
+    const body = parseInput(updateFinanceEntryRequestSchema, request.body);
+    return orders.get(finance.update(id, body, viewer), viewer);
+  });
+
+  api.delete('/finance/:id', financeAccess, async (request) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    const viewer = viewerOf(request);
+    return orders.get(await finance.delete(id, viewer), viewer);
+  });
+
+  api.post('/finance/:id/files', financeAccess, async (request, reply) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    return receive(request, reply, { kind: 'finance', entryId: id });
+  });
+
+  api.post('/orders/:id/comments', anyone, async (request, reply) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    const body = parseInput(createCommentRequestSchema, request.body);
+    return reply.code(201).send(orders.addComment(id, body, viewerOf(request)));
+  });
 
   api.delete('/files/:fileId', anyone, async (request) => {
     const { fileId } = parseParams(fileParamsSchema, request.params);

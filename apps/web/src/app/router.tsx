@@ -12,6 +12,7 @@ import { RoleNewPage, RolePage } from '../features/roles/role-page.tsx';
 import { RolesPage } from '../features/roles/roles-page.tsx';
 import { StageNewPage, StagePage } from '../features/stages/stage-page.tsx';
 import { StagesPage } from '../features/stages/stages-page.tsx';
+import { CurrenciesPage } from '../features/currencies/currencies-page.tsx';
 import { StatusesPage } from '../features/statuses/statuses-page.tsx';
 import { TemplateNewPage, TemplatePage } from '../features/templates/template-page.tsx';
 import { TemplatesPage } from '../features/templates/templates-page.tsx';
@@ -59,6 +60,14 @@ export const router = createBrowserRouter([
           { path: '/orders/:id', element: <OrderPage /> },
           ...catalogRoute('/templates', <TemplatesPage />, <TemplateNewPage />, <TemplatePage />),
           ...catalogRoute('/stages', <StagesPage />, <StageNewPage />, <StagePage />),
+          {
+            path: '/currencies',
+            element: (
+              <RequirePermission permissions={['templates.manage']}>
+                <CurrenciesPage />
+              </RequirePermission>
+            ),
+          },
           {
             path: '/statuses',
             element: (

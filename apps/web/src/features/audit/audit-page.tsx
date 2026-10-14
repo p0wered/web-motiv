@@ -25,6 +25,7 @@ const GROUP_OPTIONS: SelectOption<GroupFilter>[] = [
   { value: 'stage', label: 'Этапы' },
   { value: 'template', label: 'Схемы' },
   { value: 'status', label: 'Статусы' },
+  { value: 'currency', label: 'Валюты' },
   { value: 'order', label: 'Заказы' },
 ];
 

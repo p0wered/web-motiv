@@ -93,6 +93,21 @@ export function formatNumber(value: number): string {
   return number.format(value);
 }
 
+/** «12 500,00 ₽», «1 200,50 $» — по коду валюты; незнакомый код — после суммы. */
+export function formatMoney(amount: number, code: string): string {
+  try {
+    return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: code }).format(amount);
+  } catch {
+    return `${amount.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${code}`;
+  }
+}
+
+/** Сумма из поля ввода: пробелы и запятая допустимы; `null` — не число. */
+export function parseAmount(raw: string): number | null {
+  const value = Number(raw.replace(/[\s\u00a0]/g, '').replace(',', '.'));
+  return raw.trim() !== '' && Number.isFinite(value) ? value : null;
+}
+
 /** «1,2 МБ», «340 КБ». */
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} Б`;

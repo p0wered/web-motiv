@@ -1,5 +1,4 @@
-import type { DirectoryUser, Order } from '@webmotiv/shared';
-import { Ban, Pencil, UserRoundCog } from 'lucide-react';
+import type { DirectoryUser, Order, SubOrder } from '@webmotiv/shared';
 import { type ReactNode, useState } from 'react';
 import { isApiError } from '../../api/client.ts';
 import { useCancelOrder, useUpdateOrder } from '../../api/orders.ts';
@@ -10,7 +9,10 @@ import { Section } from '../../components/section.tsx';
 import { Select } from '../../components/select.tsx';
 import { TextArea } from '../../components/textarea.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
-import { formatDateTime } from '../../lib/format.ts';
+import { formatDateTime, shortName } from '../../lib/format.ts';
+import { SubOrderStateBadge } from './order-status.tsx';
+import { StatusField } from './sub-order-dialogs.tsx';
+import { subOrderKind } from './sub-order.ts';
 
 export function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -21,28 +23,18 @@ export function InfoRow({ label, children }: { label: string; children: ReactNod
   );
 }
 
-type DialogKind = 'header' | 'responsible' | 'cancel' | null;
-
-/** Шапка заказа и общие действия: правка, смена ответственного, отмена всего заказа. */
-export function OrderInfo({ order, users }: { order: Order; users: DirectoryUser[] }) {
-  const [dialog, setDialog] = useState<DialogKind>(null);
+/** Шапка заказа и статус выбранного подзаказа; действия — в меню над карточкой. */
+export function OrderInfo({ order, sub }: { order: Order; sub: SubOrder }) {
+  const several = order.subOrders.length > 1;
+  const parent = order.subOrders.find((item) => item.id === sub.parentId);
   return (
-    <Section
-      title="Заказ"
-      aside={
-        order.canEditHeader && (
-          <Button variant="ghost" icon={Pencil} onClick={() => setDialog('header')}>
-            Изменить
-          </Button>
-        )
-      }
-    >
+    <Section title="Заказ">
       <dl className="flex flex-col gap-3">
-        <InfoRow label="Номер">{order.number}</InfoRow>
-        <InfoRow label="Системный ID">
-          {order.systemId ?? <span className="text-subtle">появится при запуске</span>}
-        </InfoRow>
         <InfoRow label="Покупатель">{order.customer}</InfoRow>
+        <InfoRow label="Номер · системный ID">
+          <span className="tabular">{order.number}</span>
+          <span className="tabular text-subtle"> · {order.systemId ?? 'при запуске'}</span>
+        </InfoRow>
         {order.comment && (
           <InfoRow label="Комментарий">
             <span className="whitespace-pre-wrap">{order.comment}</span>
@@ -51,29 +43,32 @@ export function OrderInfo({ order, users }: { order: Order; users: DirectoryUser
         <InfoRow label="Ответственный">{order.responsible.fullName}</InfoRow>
         <InfoRow label="Схема">{order.template.name}</InfoRow>
         <InfoRow label="Создан">
-          {formatDateTime(order.createdAt)} · {order.createdBy.fullName}
+          {formatDateTime(order.createdAt)} · {shortName(order.createdBy.fullName)}
         </InfoRow>
+        {order.state !== 'draft' && (
+          <>
+            {several && (
+              <InfoRow label={`Подзаказ ${sub.number}`}>
+                {subOrderKind(order, sub)}
+                {parent && <span className="text-subtle"> · от {parent.number}</span>}
+              </InfoRow>
+            )}
+            <InfoRow label={several ? `Статус ${sub.number}` : 'Статус'}>
+              <StatusField order={order} sub={sub} />
+            </InfoRow>
+            {sub.state !== 'active' && (
+              <InfoRow label="Положение">
+                <SubOrderStateBadge sub={sub} />
+              </InfoRow>
+            )}
+          </>
+        )}
       </dl>
-      {order.canManage && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button icon={UserRoundCog} onClick={() => setDialog('responsible')}>
-            Сменить ответственного
-          </Button>
-          <Button variant="danger-ghost" icon={Ban} onClick={() => setDialog('cancel')}>
-            Отменить заказ
-          </Button>
-        </div>
-      )}
-      {dialog === 'header' && <HeaderDialog order={order} onClose={() => setDialog(null)} />}
-      {dialog === 'responsible' && (
-        <ResponsibleDialog order={order} users={users} onClose={() => setDialog(null)} />
-      )}
-      {dialog === 'cancel' && <CancelDialog order={order} onClose={() => setDialog(null)} />}
     </Section>
   );
 }
 
-function HeaderDialog({ order, onClose }: { order: Order; onClose: () => void }) {
+export function HeaderDialog({ order, onClose }: { order: Order; onClose: () => void }) {
   const update = useUpdateOrder(order.id);
   const [form, setForm] = useState({
     number: order.number,
@@ -147,7 +142,7 @@ function HeaderDialog({ order, onClose }: { order: Order; onClose: () => void })
   );
 }
 
-function ResponsibleDialog({
+export function ResponsibleDialog({
   order,
   users,
   onClose,

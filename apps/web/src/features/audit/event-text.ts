@@ -192,13 +192,46 @@ export function describeEvent(event: AuditEvent): string {
       const reason = str(payload.reason);
       return `Заказ ${str(payload.number)}: отменено — ${list(payload.subOrders).join(', ')}${reason ? `: ${reason}` : ''}`;
     }
-    case 'order.file_uploaded':
-      return `Заказ ${subOrderOf(payload)}, этап «${str(payload.stage)}»: прикреплён файл «${str(payload.name)}»`;
-    case 'order.file_deleted':
-      return `Заказ ${subOrderOf(payload)}, этап «${str(payload.stage)}»: удалён файл «${str(payload.name)}»`;
+    case 'order.file_uploaded': {
+      const where = payload.finance ? 'финансы' : `этап «${str(payload.stage)}»`;
+      const version = Number(payload.version ?? 1) > 1 ? `, версия ${String(payload.version)}` : '';
+      return `Заказ ${subOrderOf(payload)}, ${where}: прикреплён файл «${str(payload.name)}»${version}`;
+    }
+    case 'order.file_deleted': {
+      const where = payload.finance ? 'финансы' : `этап «${str(payload.stage)}»`;
+      return `Заказ ${subOrderOf(payload)}, ${where}: удалён файл «${str(payload.name)}»`;
+    }
     case 'order.file_downloaded':
       return `Заказ ${subOrderOf(payload)}: ${payload.inline ? 'просмотрен' : 'скачан'} файл «${str(payload.name)}»`;
+    case 'order.finance_added':
+      return `Заказ ${str(payload.number)}: ${financeText(payload).toLowerCase()}`;
+    case 'order.finance_updated':
+      return `Заказ ${str(payload.number)}: изменена запись — ${financeText(payload).toLowerCase()}`;
+    case 'order.finance_deleted':
+      return `Заказ ${str(payload.number)}: удалена запись — ${financeText(payload).toLowerCase()}`;
+    case 'order.comment_added':
+      return `Заказ ${subOrderOf(payload)}: комментарий`;
+    case 'currency.created':
+      return `Добавлена валюта ${str(payload.code)} — ${str(payload.name)}`;
+    case 'currency.updated':
+      return `Изменена валюта ${str(payload.code)}`;
+    case 'currency.archived':
+      return `Валюта ${str(payload.code)} отправлена в архив`;
+    case 'currency.restored':
+      return `Валюта ${str(payload.code)} восстановлена из архива`;
+    case 'currency.deleted':
+      return `Удалена валюта ${str(payload.code)}`;
   }
+}
+
+/** «Оплата 12 500,00 RUB от 13.10.2026». */
+export function financeText(payload: Payload): string {
+  const amount = Number(payload.amount ?? 0).toLocaleString('ru-RU', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const [year, month, day] = str(payload.date).split('-');
+  return `${str(payload.kind)} ${amount} ${str(payload.currency)} от ${day}.${month}.${year}`;
 }
 
 /** Номер подзаказа (`33201R`), а если его нет в записи — номер заказа. */

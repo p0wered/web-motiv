@@ -1,123 +1,20 @@
+// Подзаказ: выбор статуса и создание выделения или хвоста — для блока «Заказ» и меню действий.
 import type { Order, SubOrder } from '@webmotiv/shared';
-import { ArchiveRestore, Ban, GitFork, PackagePlus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { isApiError } from '../../api/client.ts';
-import { useCreateSubOrder, useSetStatus, useUnarchive } from '../../api/orders.ts';
+import { useCreateSubOrder, useSetStatus } from '../../api/orders.ts';
 import { useStatuses } from '../../api/statuses.ts';
 import { Button } from '../../components/button.tsx';
-import { ConfirmDialog, Dialog } from '../../components/dialog.tsx';
+import { Dialog } from '../../components/dialog.tsx';
 import { TextInput } from '../../components/input.tsx';
-import { SaveStatus, Section } from '../../components/section.tsx';
+import { SaveStatus } from '../../components/section.tsx';
 import { Select } from '../../components/select.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
 import { StatusBadge } from '../statuses/status-badge.tsx';
-import { CancelDialog, InfoRow } from './order-info.tsx';
-import { SubOrderStateBadge } from './order-status.tsx';
-import { defaultStageId, subOrderKind } from './sub-order.ts';
-
-type DialogKind = 'split' | 'tail' | 'unarchive' | 'cancel' | null;
-
-/** Выбранный подзаказ: статус, выделение части и хвост, отмена и возврат из архива. */
-export function SubOrderPanel({
-  order,
-  sub,
-  onCreated,
-}: {
-  order: Order;
-  sub: SubOrder;
-  /** Создан новый подзаказ — карточка переключается на него. */
-  onCreated: (subId: number) => void;
-}) {
-  const [dialog, setDialog] = useState<DialogKind>(null);
-  const unarchive = useUnarchive(sub.id);
-  const several = order.subOrders.length > 1;
-  const parent = order.subOrders.find((item) => item.id === sub.parentId);
-  const returnTo = order.stages.find((stage) => stage.id === sub.returnToStageId);
-  const canCancel = order.canManage && sub.state === 'active' && several;
-
-  return (
-    <Section title={several ? `Подзаказ ${sub.number}` : 'Ход заказа'}>
-      <dl className="flex flex-col gap-3">
-        {several && (
-          <InfoRow label="Вид">
-            {subOrderKind(order, sub)}
-            {parent && <span className="text-subtle"> · от {parent.number}</span>}
-          </InfoRow>
-        )}
-        <InfoRow label="Статус">
-          <StatusField order={order} sub={sub} />
-        </InfoRow>
-        {sub.state !== 'active' && (
-          <InfoRow label="Положение">
-            <SubOrderStateBadge sub={sub} />
-          </InfoRow>
-        )}
-      </dl>
-      {(sub.canCreateChild || sub.canUnarchive || canCancel) && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {sub.canCreateChild && sub.kind === 'main' && (
-            <Button icon={GitFork} onClick={() => setDialog('split')}>
-              Выделить часть
-            </Button>
-          )}
-          {sub.canCreateChild && (
-            <Button icon={PackagePlus} onClick={() => setDialog('tail')}>
-              Создать хвост
-            </Button>
-          )}
-          {sub.canUnarchive && (
-            <Button icon={ArchiveRestore} onClick={() => setDialog('unarchive')}>
-              Вернуть из архива
-            </Button>
-          )}
-          {canCancel && (
-            <Button variant="danger-ghost" icon={Ban} onClick={() => setDialog('cancel')}>
-              Отменить подзаказ
-            </Button>
-          )}
-        </div>
-      )}
-      {unarchive.isError && <Notice tone="error">{unarchive.error.message}</Notice>}
-
-      {(dialog === 'split' || dialog === 'tail') && (
-        <CreateSubOrderDialog
-          order={order}
-          parent={sub}
-          kind={dialog}
-          onClose={() => setDialog(null)}
-          onCreated={(id) => {
-            setDialog(null);
-            onCreated(id);
-          }}
-        />
-      )}
-      <ConfirmDialog
-        open={dialog === 'unarchive'}
-        onClose={() => setDialog(null)}
-        onConfirm={() =>
-          unarchive.mutate(
-            { version: sub.version },
-            { onSuccess: () => setDialog(null), onError: () => setDialog(null) },
-          )
-        }
-        title={`Вернуть ${sub.number} из архива?`}
-        description={
-          returnTo
-            ? `Подзаказ вернётся на этап «${returnTo.name}», с которого ушёл в архив.`
-            : undefined
-        }
-        confirmLabel="Вернуть"
-        pending={unarchive.isPending}
-      />
-      {dialog === 'cancel' && (
-        <CancelDialog order={order} subOrderId={sub.id} onClose={() => setDialog(null)} />
-      )}
-    </Section>
-  );
-}
+import { defaultStageId } from './sub-order.ts';
 
 /** Статус: меняет тот, кто работает на текущем этапе, или с правом управлять заказами. */
-function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
+export function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
   const statuses = useStatuses();
   const setStatus = useSetStatus(sub.id);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -161,7 +58,8 @@ function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
   );
 }
 
-function CreateSubOrderDialog({
+/** Выделение части (буква) или хвост (номер по порядку) — с выбранного этапа. */
+export function CreateSubOrderDialog({
   order,
   parent,
   kind,

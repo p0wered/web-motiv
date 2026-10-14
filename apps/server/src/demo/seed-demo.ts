@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
-import { count } from 'drizzle-orm';
+import { count, eq, max } from 'drizzle-orm';
 import {
   type Order,
   type Permission,
@@ -13,19 +13,32 @@ import {
   type StageField,
   type StageValues,
   type StatusColor,
+  DEFAULT_CURRENCY,
+  type FinanceKind,
 } from '@webmotiv/shared';
 import type { PasswordHasher } from '../auth/passwords.ts';
 import { loadAccess } from '../auth/session-store.ts';
 import { generateTemporaryPassword } from '../auth/temporary-password.ts';
 import { ADMIN_ROLE, ensureAdminRole } from '../bootstrap.ts';
 import type { AppDb } from '../db/db.ts';
-import { orders, roles, stages, templates, userRoles, users } from '../db/schema.ts';
+import {
+  currencies,
+  financeEntries,
+  orders,
+  roles,
+  stages,
+  templates,
+  userRoles,
+  users,
+} from '../db/schema.ts';
 import { recordEvent } from '../events/event-log.ts';
 import { FilesService } from '../orders/files-service.ts';
 import { OrdersService, type Viewer } from '../orders/orders-service.ts';
 import type { DataPaths } from '../paths.ts';
 import { StagesService } from '../stages/stages-service.ts';
 import { StatusesService } from '../statuses/statuses-service.ts';
+import { ensureDefaultCurrency } from '../finance/currencies-service.ts';
+import { FinanceService } from '../finance/finance-service.ts';
 import { TemplatesService } from '../templates/templates-service.ts';
 import { type Actor, findUserByLogin } from '../users/users-service.ts';
 
@@ -42,12 +55,13 @@ export const DEMO_ROLES: { name: string; permissions: readonly Permission[] }[] 
       'orders.view_all',
       'orders.manage',
       'orders.unarchive',
+      'finance.edit',
       'templates.manage',
       'audit.view',
     ],
   },
   { name: 'Менеджер', permissions: ['orders.create', 'orders.view_all'] },
-  { name: 'Бухгалтер', permissions: ['orders.view_all'] },
+  { name: 'Бухгалтер', permissions: ['orders.view_all', 'finance.edit'] },
   { name: 'Закупщик', permissions: ['orders.view_all'] },
   { name: 'Склад', permissions: ['orders.view_all'] },
 ];
@@ -113,8 +127,6 @@ const F = {
   invoiceNumber: field('text', 'Номер счёта', true),
   amount: field('number', 'Сумма', true, { hint: 'С НДС, ₽' }),
   invoice: field('file', 'Счёт', true, { multiple: false }),
-  paidOn: field('date', 'Дата оплаты', true),
-  payment: field('file', 'Платёжное поручение', false, { multiple: false }),
   supplier: field('text', 'Поставщик', true),
   expectedOn: field('date', 'Ожидаемая дата поступления', true),
   supplierOrder: field('file', 'Заказ поставщику', false, { multiple: false }),
@@ -139,10 +151,10 @@ type StatusKey = keyof typeof STATUSES;
 
 // ---- Этапы и схемы ----
 
-type StageKey = 'intake' | 'invoice' | 'payment' | 'purchase' | 'arrival' | 'shipment' | 'closing';
+type StageKey = 'intake' | 'invoice' | 'purchase' | 'arrival' | 'shipment' | 'closing';
 
 /** Кто работает на этапе: ответственный по заказу, роль или конкретный демо-сотрудник. */
-type DemoExecutor = { responsible: true } | { role: string } | { user: 'buh' };
+type DemoExecutor = { responsible: true } | { role: string } | { user: UserKey };
 
 const STAGES: Record<
   StageKey,
@@ -168,14 +180,6 @@ const STAGES: Record<
     status: 'awaitingPayment',
     fields: [F.invoiceNumber, F.amount, F.invoice],
   },
-  payment: {
-    name: 'Оплата',
-    description: 'Отметить, когда деньги пришли на счёт.',
-    // Этап назначен сотруднику лично, а не роли.
-    executor: { user: 'buh' },
-    status: null,
-    fields: [F.paidOn, F.payment],
-  },
   purchase: {
     name: 'Закупка у поставщика',
     description: 'Заказать недостающие позиции у поставщика.',
@@ -186,7 +190,8 @@ const STAGES: Record<
   arrival: {
     name: 'Поступление на склад',
     description: 'Принять товар от поставщика и сверить с заказом.',
-    executor: { role: 'Склад' },
+    // Этап назначен сотруднику лично, а не роли.
+    executor: { user: 'sklad' },
     status: null,
     fields: [F.arrivedOn, F.allArrived],
   },
@@ -219,14 +224,14 @@ const TEMPLATES: Record<
   supply: {
     name: 'Заказ под поставку',
     description:
-      'Счёт, оплата, закупка у поставщика и отгрузка. Если всё есть на складе — после оплаты сразу отгрузка.',
-    stages: ['intake', 'invoice', 'payment', 'purchase', 'arrival', 'shipment', 'closing'],
-    next: { payment: ['purchase', 'shipment'] },
+      'Счёт, закупка у поставщика и отгрузка. Если всё есть на складе — после счёта сразу отгрузка.',
+    stages: ['intake', 'invoice', 'purchase', 'arrival', 'shipment', 'closing'],
+    next: { invoice: ['purchase', 'shipment'] },
   },
   stock: {
     name: 'Заказ со склада',
-    description: 'Всё есть на складе: счёт, оплата и сразу отгрузка.',
-    stages: ['intake', 'invoice', 'payment', 'shipment', 'closing'],
+    description: 'Всё есть на складе: счёт и сразу отгрузка.',
+    stages: ['intake', 'invoice', 'shipment', 'closing'],
   },
 };
 
@@ -279,17 +284,15 @@ interface DemoOrder {
   /** Статус, который ответственный поставил вручную. */
   status?: StatusKey;
   subOrders?: DemoSubOrder[];
+  /**
+   * Финансы — бухгалтер, после стольких шагов основного подзаказа (0 — сразу после запуска:
+   * аванс). Сумма — доля от суммы счёта.
+   */
+  finance?: { after: number; kind: FinanceKind; share: number; comment?: string; doc?: boolean }[];
+  comments?: { after: number; by: UserKey; text: string }[];
 }
 
-const FULL: Step[] = [
-  'invoice',
-  'payment',
-  'purchase',
-  'arrival',
-  'shipment',
-  'closing',
-  'archive',
-];
+const FULL: Step[] = ['invoice', 'purchase', 'arrival', 'shipment', 'closing', 'archive'];
 
 const ORDERS: DemoOrder[] = [
   {
@@ -300,6 +303,10 @@ const ORDERS: DemoOrder[] = [
     contact: 'Николаев Сергей, +7 812 000-00-00',
     daysAgo: 24,
     path: FULL,
+    finance: [
+      { after: 1, kind: 'payment', share: 1, doc: true },
+      { after: 5, kind: 'shipment', share: 1 },
+    ],
   },
   {
     number: '33183',
@@ -308,7 +315,11 @@ const ORDERS: DemoOrder[] = [
     customer: 'АО «Северный завод»',
     contact: 'snab@example.ru',
     daysAgo: 19,
-    path: ['invoice', 'payment', 'shipment', 'closing', 'archive'],
+    path: ['invoice', 'shipment', 'closing', 'archive'],
+    finance: [
+      { after: 1, kind: 'payment', share: 1, doc: true },
+      { after: 2, kind: 'shipment', share: 1 },
+    ],
   },
   {
     number: '33185',
@@ -317,7 +328,7 @@ const ORDERS: DemoOrder[] = [
     customer: 'ООО «Квант»',
     contact: 'Иван, +7 900 000-00-01',
     daysAgo: 15,
-    path: ['invoice', 'payment'],
+    path: ['invoice'],
     cancel: 'Покупатель нашёл позиции дешевле, счёт не оплачен.',
   },
   {
@@ -328,16 +339,26 @@ const ORDERS: DemoOrder[] = [
     contact: 'Громова Ирина, отдел закупок',
     comment: 'Часть позиций отгружаем от ООО «Радиодеталь-Юг» — у покупателя договор с ними.',
     daysAgo: 13,
-    path: ['invoice', 'payment', 'purchase', 'arrival', 'shipment'],
+    path: ['invoice', 'purchase', 'arrival', 'shipment'],
     subOrders: [
+      { kind: 'split', letter: 'R', parent: 'main', after: 1, path: ['invoice', 'shipment'] },
+      { kind: 'tail', parent: 'main', after: 4, path: ['purchase'], partial: true },
+    ],
+    finance: [
+      { after: 1, kind: 'payment', share: 0.6, comment: 'Оплата по основному счёту', doc: true },
       {
-        kind: 'split',
-        letter: 'R',
-        parent: 'main',
-        after: 1,
-        path: ['invoice', 'payment', 'shipment'],
+        after: 4,
+        kind: 'shipment',
+        share: 0.4,
+        comment: 'Отгружено частично, остальное — хвостом 33188-01',
       },
-      { kind: 'tail', parent: 'main', after: 5, path: ['purchase'], partial: true },
+    ],
+    comments: [
+      {
+        after: 1,
+        by: 'manager',
+        text: 'Часть R выставляем от «Радиодеталь-Юг» — реквизиты у бухгалтерии.',
+      },
     ],
   },
   {
@@ -349,11 +370,19 @@ const ORDERS: DemoOrder[] = [
     daysAgo: 10,
     path: [
       'invoice',
-      'payment',
       'purchase',
       'arrival',
       { back: 'Пришли реле с другой маркировкой — нужна замена у поставщика.' },
       'arrival',
+    ],
+    finance: [{ after: 1, kind: 'payment', share: 1, doc: true }],
+    comments: [
+      { after: 3, by: 'sklad', text: 'Фото маркировки отправил закупщику.' },
+      {
+        after: 4,
+        by: 'zakup',
+        text: 'Поставщик подтвердил замену, исправленный заказ приложил новой версией.',
+      },
     ],
   },
   {
@@ -363,9 +392,10 @@ const ORDERS: DemoOrder[] = [
     customer: 'ООО «Вектор-Электроника»',
     contact: 'zakupki@example.ru',
     daysAgo: 8,
-    path: ['invoice', 'payment', 'purchase'],
+    path: ['invoice', 'purchase'],
     partial: true,
     status: 'urgent',
+    finance: [{ after: 1, kind: 'payment', share: 0.5, comment: 'Аванс 50%', doc: true }],
   },
   {
     number: '33194',
@@ -375,7 +405,8 @@ const ORDERS: DemoOrder[] = [
     contact: 'Лаборатория № 3, Ефимов П. Л.',
     comment: 'Всё есть на складе — закупка не нужна.',
     daysAgo: 6,
-    path: ['invoice', 'payment', 'shipment'],
+    path: ['invoice', 'shipment'],
+    finance: [{ after: 1, kind: 'payment', share: 1, doc: true }],
   },
   {
     number: '33195',
@@ -397,6 +428,8 @@ const ORDERS: DemoOrder[] = [
     path: ['invoice'],
     partial: true,
     status: 'urgent',
+    finance: [{ after: 0, kind: 'payment', share: 0.3, comment: 'Аванс до выставления счёта' }],
+    comments: [{ after: 0, by: 'manager2', text: 'Покупатель просит отгрузить до пятницы.' }],
   },
   {
     number: '33199',
@@ -408,6 +441,7 @@ const ORDERS: DemoOrder[] = [
     path: [],
     partial: true,
     status: 'clarifying',
+    finance: [{ after: 0, kind: 'payment', share: 0.3, comment: 'Аванс 30%', doc: true }],
   },
   {
     number: '33200',
@@ -438,8 +472,15 @@ const TIMESTAMPS: Record<string, string[]> = {
   sub_order_stages: ['updated_at'],
   sub_order_moves: ['at'],
   files: ['uploaded_at'],
+  finance_entries: ['created_at', 'updated_at'],
+  comments: ['created_at'],
   events: ['at'],
 };
+
+/** Суммы счетов демо-заказов — по порядку; финансы берут от них доли. */
+const INVOICE_AMOUNTS = [
+  79_250, 18_430.5, 46_900, 152_000, 33_780, 9_640, 61_315, 27_000, 104_500, 12_200, 8_400,
+];
 
 /**
  * Выполнить шаг «как будто» в момент `at`: всё, что шаг записал с отметкой «сейчас», получает
@@ -653,6 +694,12 @@ export async function seedDemo(
   // Заказы: шаги всех заказов — в общем порядке времени, чтобы журнал шёл по порядку.
   const ordersService = new OrdersService(db);
   const filesService = new FilesService(db, paths, ordersService);
+  const financeService = new FinanceService(db, ordersService, filesService);
+  ensureDefaultCurrency(db);
+  const rubleId =
+    db.select().from(currencies).where(eq(currencies.code, DEFAULT_CURRENCY.code)).get()?.id ??
+    db.select().from(currencies).get()?.id;
+  if (rubleId === undefined) throw new SeedError('Нет ни одной валюты.');
   const schedule: { when: number; run: () => Promise<unknown> }[] = [];
   const latest = now.getTime() - 60_000;
 
@@ -712,10 +759,35 @@ export async function seedDemo(
         for (const file of partial ? [] : files) {
           await filesService.upload(
             {
-              subOrderId: sub.id,
-              stageId,
-              fieldId: file.fieldId,
+              target: { kind: 'field', subOrderId: sub.id, stageId, fieldId: file.fieldId },
               fileName: file.name,
+              stream: createReadStream(path.join(DEMO_FILES_DIR, file.source)),
+              truncated: () => false,
+            },
+            by,
+          );
+        }
+      });
+    };
+
+    /** После возврата документы этапа загружаются заново — новыми версиями. */
+    const revise = (number: string, key: StageKey) => {
+      const by = executorOf(key);
+      const { files } = stageData(key, index, demo, new Date(time));
+      if (files.length === 0) return;
+      plan(later(), async () => {
+        const order = fresh(by);
+        const sub = subOf(order, number);
+        const stageId = stageOf(order, key);
+        for (const file of files) {
+          const previous = sub.files.findLast(
+            (item) => item.stageId === stageId && item.fieldId === file.fieldId,
+          );
+          if (!previous) continue;
+          await filesService.upload(
+            {
+              target: { kind: 'version', fileId: previous.id },
+              fileName: file.name.replace(/(\.[a-z]+)$/, ' (исправленный)$1'),
               stream: createReadStream(path.join(DEMO_FILES_DIR, file.source)),
               truncated: () => false,
             },
@@ -745,7 +817,8 @@ export async function seedDemo(
             return;
           }
           const revisit = filled.has(current);
-          if (!revisit) fill(number, current, false);
+          if (revisit) revise(number, current);
+          else fill(number, current, false);
           filled.add(current);
           plan(revisit ? later() : soon(15), () => {
             const order = fresh(by);
@@ -811,6 +884,46 @@ export async function seedDemo(
         for (const item of rest) sub.step(item);
         sub.finish(child.partial ?? false);
       }
+      for (const entry of (demo.finance ?? []).filter((item) => item.after === position)) {
+        const buh = viewer('buh');
+        const when = later();
+        const amount = Math.round((INVOICE_AMOUNTS[index] ?? 10_000) * entry.share * 100) / 100;
+        plan(when, async () => {
+          financeService.create(
+            fresh(buh).id,
+            {
+              kind: entry.kind,
+              amount,
+              currencyId: rubleId,
+              date: isoDate(new Date(when)),
+              comment: entry.comment ?? '',
+              subOrderId: null,
+            },
+            buh,
+          );
+          if (!entry.doc) return;
+          const entryId = db
+            .select({ id: max(financeEntries.id) })
+            .from(financeEntries)
+            .get()?.id;
+          if (!entryId) throw new SeedError('Финансовая запись не создана.');
+          await filesService.upload(
+            {
+              target: { kind: 'finance', entryId },
+              fileName: 'Платёжное поручение.pdf',
+              stream: createReadStream(path.join(DEMO_FILES_DIR, 'platezhka.pdf')),
+              truncated: () => false,
+            },
+            buh,
+          );
+        });
+      }
+      for (const note of (demo.comments ?? []).filter((item) => item.after === position)) {
+        const by = viewer(note.by);
+        plan(later(), () =>
+          ordersService.addComment(fresh(by).id, { text: note.text, subOrderId: null }, by),
+        );
+      }
       const item = demo.path[position];
       if (item !== undefined) main.step(item);
     }
@@ -868,9 +981,7 @@ function stageData(
   when: Date,
 ): { values: StageValues; files: DemoFile[] } {
   const invoiceNumber = String(412 + index * 7);
-  const amount = [
-    79_250, 18_430.5, 46_900, 152_000, 33_780, 9_640, 61_315, 27_000, 104_500, 12_200,
-  ];
+  const amount = INVOICE_AMOUNTS;
   switch (key) {
     case 'intake':
       return {
@@ -884,14 +995,6 @@ function stageData(
       return {
         values: { [F.invoiceNumber.id]: invoiceNumber, [F.amount.id]: amount[index] ?? 10_000 },
         files: [{ fieldId: F.invoice.id, name: `Счёт ${invoiceNumber}.pdf`, source: 'schet.pdf' }],
-      };
-    case 'payment':
-      return {
-        values: { [F.paidOn.id]: isoDate(when) },
-        files:
-          index % 3 === 0
-            ? []
-            : [{ fieldId: F.payment.id, name: 'Платёжное поручение.pdf', source: 'platezhka.pdf' }],
       };
     case 'purchase':
       return {

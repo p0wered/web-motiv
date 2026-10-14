@@ -1,5 +1,5 @@
 // Подзаказ в карточке: где он, что пройдено, кто что сделал — из его истории переходов.
-import type { Order, OrderStage, SubOrder, UserRef } from '@webmotiv/shared';
+import type { Order, OrderFile, OrderStage, SubOrder, UserRef } from '@webmotiv/shared';
 
 export type StageState = 'done' | 'active' | 'pending';
 
@@ -49,4 +49,45 @@ export function nextOptions(
     }),
     ...(stage.toArchive ? [{ id: null, name: 'Архив — заказ завершён' }] : []),
   ];
+}
+
+/** Документ: все версии одного файла, последняя — главная. */
+export interface DocumentVersions {
+  documentId: string;
+  latest: OrderFile;
+  /** От новых к старым; первая — `latest`. */
+  versions: OrderFile[];
+}
+
+/** Версии файлов — в документы; порядок документов — по первой загрузке. */
+export function documentsOf(files: readonly OrderFile[]): DocumentVersions[] {
+  const byDocument = new Map<string, OrderFile[]>();
+  for (const file of files) {
+    byDocument.set(file.documentId, [...(byDocument.get(file.documentId) ?? []), file]);
+  }
+  return [...byDocument].map(([documentId, versions]) => {
+    const sorted = [...versions].sort((a, b) => b.version - a.version);
+    return { documentId, latest: sorted[0] as OrderFile, versions: sorted };
+  });
+}
+
+/**
+ * Этапы, которые родитель хвоста или выделения прошёл до того, как подзаказ появился, —
+ * подзаказ «унаследовал» этот путь (REWORK.md §4.2).
+ */
+export function inheritedStages(order: Order, sub: SubOrder): Map<number, string> {
+  const parent = order.subOrders.find((item) => item.id === sub.parentId);
+  const inherited = new Map<number, string>();
+  const start = sub.moves[0]?.toStageId;
+  if (!parent) return inherited;
+  // Путь родителя — до этапа, с которого начал подзаказ: дальше родитель шёл уже сам по себе.
+  for (const move of parent.moves) {
+    if (move.at > sub.createdAt || move.fromStageId === start) break;
+    if (move.kind === 'forward' && move.fromStageId !== null) {
+      inherited.set(move.fromStageId, parent.number);
+    }
+  }
+  // Этапы, которые подзаказ прошёл сам, — уже его.
+  for (const move of sub.moves) if (move.toStageId !== null) inherited.delete(move.toStageId);
+  return inherited;
 }

@@ -28,7 +28,7 @@ const HELP = `Использование: webmotiv <команда>
   backup                  Сделать резервную копию сейчас (БД и файлы)
   backups                 Список резервных копий
   restore <копия>         Восстановить данные из копии (сервер должен быть остановлен)
-  seed-demo               Заполнить пустую базу демо-данными: сотрудники, шаблоны, заказы
+  seed-demo               Заполнить пустую базу демо-данными: сотрудники, схемы, заказы
   help                    Показать эту справку
 `;
 
@@ -224,7 +224,7 @@ async function seedDemoCommand(): Promise<number> {
   const { db, paths } = openApp();
   try {
     const result = await seedDemo(db, new PasswordHasher(), paths);
-    console.log(`Демо-данные созданы: ${result.orders} заказов, 2 шаблона.\n`);
+    console.log(`Демо-данные созданы: ${result.orders} заказов, 2 схемы.\n`);
     console.log('Сотрудники (пароль у всех один):');
     for (const user of result.users) {
       console.log(`  ${user.login.padEnd(10)} ${user.fullName} — ${user.role}`);

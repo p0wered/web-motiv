@@ -23,7 +23,7 @@ import { FieldInput } from './field-input.tsx';
 import { FieldValueText } from './field-value.tsx';
 import { FileField } from './file-field.tsx';
 import { FilePreview } from './file-preview.tsx';
-import { completedBy, nextOptions, stageState } from './sub-order.ts';
+import { completedBy, documentsOf, nextOptions, stageState } from './sub-order.ts';
 
 const VERSION_CONFLICT = 'version_conflict';
 
@@ -61,7 +61,10 @@ function stageMeta(order: Order, sub: SubOrder, stage: OrderStage): string {
 /** Выбранный этап подзаказа: работа на нём (если он сейчас ваш) или просмотр. */
 export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProps) {
   const values = sub.values[stage.id] ?? {};
-  const files = sub.files.filter((file) => file.stageId === stage.id);
+  // В полях — последние версии документов; старые — в блоке «Документы».
+  const files = documentsOf(sub.files.filter((file) => file.stageId === stage.id)).map(
+    (document) => document.latest,
+  );
   // key в родителе — по подзаказу и этапу: при переходе черновик начинается заново.
   const [draft, setDraft] = useState<Draft>(() => toDraft(stage.fields, values));
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
@@ -86,7 +89,9 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
   const returnTo = order.stages.find((item) => item.id === sub.returnToStageId);
 
   const fileCounts = new Map<string, number>();
-  for (const file of files) fileCounts.set(file.fieldId, (fileCounts.get(file.fieldId) ?? 0) + 1);
+  for (const file of files) {
+    if (file.fieldId) fileCounts.set(file.fieldId, (fileCounts.get(file.fieldId) ?? 0) + 1);
+  }
   const missing = missingRequiredFields(stage.fields, values, fileCounts);
 
   const submit = (event: FormEvent) => {

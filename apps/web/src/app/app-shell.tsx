@@ -1,6 +1,7 @@
 import type { Permission } from '@webmotiv/shared';
 import {
   ClipboardList,
+  Coins,
   Inbox,
   ListChecks,
   type LucideIcon,
@@ -40,6 +41,7 @@ const SETUP_NAV: NavItem[] = [
   { to: '/templates', label: 'Схемы', icon: Workflow, permission: 'templates.manage' },
   { to: '/stages', label: 'Этапы', icon: ListChecks, permission: 'templates.manage' },
   { to: '/statuses', label: 'Статусы', icon: Tags, permission: 'templates.manage' },
+  { to: '/currencies', label: 'Валюты', icon: Coins, permission: 'templates.manage' },
   { to: '/users', label: 'Сотрудники', icon: Users, permission: 'users.manage' },
   { to: '/roles', label: 'Роли', icon: ShieldCheck, permission: 'roles.manage' },
   { to: '/audit', label: 'Журнал', icon: ScrollText, permission: 'audit.view' },

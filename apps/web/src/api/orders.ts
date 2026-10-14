@@ -1,4 +1,5 @@
 import {
+  type CreateFinanceEntryRequest,
   type CreateOrderRequest,
   type CreateSubOrderRequest,
   directoryResponseSchema,
@@ -7,32 +8,44 @@ import {
   type OrderListQuery,
   orderSchema,
   ordersResponseSchema,
+  stageOptionsSchema,
   type StageValues,
+  type UpdateFinanceEntryRequest,
   type UpdateOrderRequest,
 } from '@webmotiv/shared';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from './client.ts';
 
-const PAGE_SIZE = 50;
 /** Списки и счётчик задач обновляются сами: заказы двигают другие сотрудники. */
 const REFRESH_MS = 30_000;
 
 const orderKey = (id: number) => ['order', id] as const;
 
-export function useOrders(query: Omit<OrderListQuery, 'before' | 'limit'>) {
-  return useInfiniteQuery({
-    queryKey: ['orders', query],
-    queryFn: ({ pageParam, signal }) => {
-      const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+/** Список заказов: страница по фильтрам и сортировке; при смене — прежняя видна до ответа. */
+export function useOrders(query: OrderListQuery) {
+  return useQuery({
+    queryKey: ['orders', 'list', query],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams();
       for (const [key, value] of Object.entries(query)) {
-        if (value !== undefined && value !== '') params.set(key, String(value));
+        if (value !== undefined && value !== '' && value !== false) {
+          params.set(key, String(value));
+        }
       }
-      if (pageParam) params.set('before', String(pageParam));
       return apiRequest(`/orders?${params}`, { signal, schema: ordersResponseSchema });
     },
-    initialPageParam: 0,
-    getNextPageParam: (last) => last.nextBefore ?? undefined,
+    placeholderData: keepPreviousData,
     refetchInterval: REFRESH_MS,
+  });
+}
+
+/** Этапы библиотеки для фильтра списка. */
+export function useStageOptions() {
+  return useQuery({
+    queryKey: ['orders', 'stage-options'],
+    queryFn: ({ signal }) =>
+      apiRequest('/orders/stage-options', { signal, schema: stageOptionsSchema }),
+    staleTime: 5 * 60_000,
   });
 }
 
@@ -137,6 +150,47 @@ export function useUploadFile(subId: number, stageId: number, fieldId: string) {
     const form = new FormData();
     form.append('file', file);
     return apiRequest(`/sub-orders/${subId}/stages/${stageId}/fields/${fieldId}/files`, {
+      method: 'POST',
+      body: form,
+      schema: orderSchema,
+    });
+  });
+}
+
+/** Новая версия документа (подзаказа или вложения финансов). */
+export function useUploadVersion(fileId: string) {
+  return useOrderMutation((file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return apiRequest(`/files/${fileId}/versions`, {
+      method: 'POST',
+      body: form,
+      schema: orderSchema,
+    });
+  });
+}
+
+export const useAddComment = (orderId: number) =>
+  useOrderMutation(
+    post<{ text: string; subOrderId: number | null }>(`/orders/${orderId}/comments`),
+  );
+
+export const useAddFinance = (orderId: number) =>
+  useOrderMutation(post<CreateFinanceEntryRequest>(`/orders/${orderId}/finance`));
+
+export const useUpdateFinance = (entryId: number) =>
+  useOrderMutation(post<UpdateFinanceEntryRequest>(`/finance/${entryId}`, 'PUT'));
+
+export const useDeleteFinance = (entryId: number) =>
+  useOrderMutation(() =>
+    apiRequest(`/finance/${entryId}`, { method: 'DELETE', schema: orderSchema }),
+  );
+
+export function useUploadFinanceFile(entryId: number) {
+  return useOrderMutation((file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return apiRequest(`/finance/${entryId}/files`, {
       method: 'POST',
       body: form,
       schema: orderSchema,

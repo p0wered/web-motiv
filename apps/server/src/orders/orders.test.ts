@@ -569,9 +569,11 @@ describe('списки и видимость', () => {
     expect(await count(as.buh)).toBe(2);
     expect(await count(as.zakup)).toBe(0);
     const tasks = (await t.app.inject({ url: '/api/orders?tasks=true', headers: as.buh })).json();
+    // «Мои задачи» — плоский список: строка на каждый подзаказ.
+    expect(tasks.flat).toBe(true);
     expect(
-      tasks.items[0].subOrders.map((item: { waitingForMe: boolean }) => item.waitingForMe),
-    ).toEqual([true, true]);
+      tasks.items.map((item: { subOrders: { number: string }[] }) => item.subOrders[0]?.number),
+    ).toEqual(['33201', '33201R']);
     expect(
       (await t.app.inject({ url: '/api/orders?tasks=true', headers: as.zakup })).json().items,
     ).toEqual([]);

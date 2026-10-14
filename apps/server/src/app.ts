@@ -6,6 +6,7 @@ import type { HealthResponse } from '@webmotiv/shared';
 import Fastify, { type FastifyBaseLogger, type FastifyError, type FastifyInstance } from 'fastify';
 import fastifyMultipart from '@fastify/multipart';
 import { registerAuthRoutes } from './api/auth-routes.ts';
+import { registerCurrenciesRoutes } from './api/currencies-routes.ts';
 import { registerEventsRoutes } from './api/events-routes.ts';
 import { registerOrdersRoutes } from './api/orders-routes.ts';
 import { registerRolesRoutes } from './api/roles-routes.ts';
@@ -19,6 +20,8 @@ import type { PasswordHasher } from './auth/passwords.ts';
 import { SessionStore } from './auth/session-store.ts';
 import type { AppConfig } from './config.ts';
 import type { AppDb } from './db/db.ts';
+import { CurrenciesService } from './finance/currencies-service.ts';
+import { FinanceService } from './finance/finance-service.ts';
 import { HttpError } from './http/errors.ts';
 import { isApi, registerSecurity } from './http/security.ts';
 import { FilesService } from './orders/files-service.ts';
@@ -102,12 +105,10 @@ export async function buildApp(config: AppConfig, deps: AppDeps): Promise<Fastif
       registerStagesRoutes(api, new StagesService(deps.db));
       registerTemplatesRoutes(api, new TemplatesService(deps.db));
       registerStatusesRoutes(api, new StatusesService(deps.db));
+      registerCurrenciesRoutes(api, new CurrenciesService(deps.db));
       const orders = new OrdersService(deps.db);
-      registerOrdersRoutes(
-        api,
-        orders,
-        new FilesService(deps.db, dataPaths(config.dataDir), orders),
-      );
+      const files = new FilesService(deps.db, dataPaths(config.dataDir), orders);
+      registerOrdersRoutes(api, orders, files, new FinanceService(deps.db, orders, files));
       registerEventsRoutes(api, deps.db);
     },
     { prefix: '/api' },

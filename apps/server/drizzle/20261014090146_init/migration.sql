@@ -1,3 +1,24 @@
+CREATE TABLE `comments` (
+	`id` integer PRIMARY KEY AUTOINCREMENT,
+	`order_id` integer NOT NULL,
+	`sub_order_id` integer,
+	`author_id` integer NOT NULL,
+	`text` text NOT NULL,
+	`created_at` integer NOT NULL,
+	CONSTRAINT `fk_comments_order_id_orders_id_fk` FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`),
+	CONSTRAINT `fk_comments_sub_order_id_sub_orders_id_fk` FOREIGN KEY (`sub_order_id`) REFERENCES `sub_orders`(`id`),
+	CONSTRAINT `fk_comments_author_id_users_id_fk` FOREIGN KEY (`author_id`) REFERENCES `users`(`id`)
+);
+--> statement-breakpoint
+CREATE TABLE `currencies` (
+	`id` integer PRIMARY KEY AUTOINCREMENT,
+	`code` text NOT NULL UNIQUE,
+	`name` text NOT NULL,
+	`archived_at` integer,
+	`created_at` integer NOT NULL,
+	`updated_at` integer NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE `events` (
 	`id` integer PRIMARY KEY AUTOINCREMENT,
 	`at` integer NOT NULL,
@@ -15,9 +36,12 @@ CREATE TABLE `events` (
 CREATE TABLE `files` (
 	`id` text PRIMARY KEY,
 	`order_id` integer NOT NULL,
-	`sub_order_id` integer NOT NULL,
-	`order_stage_id` integer NOT NULL,
-	`field_id` text NOT NULL,
+	`document_id` text NOT NULL,
+	`version` integer NOT NULL,
+	`sub_order_id` integer,
+	`order_stage_id` integer,
+	`field_id` text,
+	`finance_entry_id` integer,
 	`original_name` text NOT NULL,
 	`mime` text NOT NULL,
 	`size` integer NOT NULL,
@@ -27,7 +51,28 @@ CREATE TABLE `files` (
 	CONSTRAINT `fk_files_order_id_orders_id_fk` FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`),
 	CONSTRAINT `fk_files_sub_order_id_sub_orders_id_fk` FOREIGN KEY (`sub_order_id`) REFERENCES `sub_orders`(`id`),
 	CONSTRAINT `fk_files_order_stage_id_order_stages_id_fk` FOREIGN KEY (`order_stage_id`) REFERENCES `order_stages`(`id`),
-	CONSTRAINT `fk_files_uploaded_by_users_id_fk` FOREIGN KEY (`uploaded_by`) REFERENCES `users`(`id`)
+	CONSTRAINT `fk_files_finance_entry_id_finance_entries_id_fk` FOREIGN KEY (`finance_entry_id`) REFERENCES `finance_entries`(`id`),
+	CONSTRAINT `fk_files_uploaded_by_users_id_fk` FOREIGN KEY (`uploaded_by`) REFERENCES `users`(`id`),
+	CONSTRAINT "files_owner" CHECK(("finance_entry_id" IS NOT NULL) <> ("sub_order_id" IS NOT NULL AND "order_stage_id" IS NOT NULL AND "field_id" IS NOT NULL))
+);
+--> statement-breakpoint
+CREATE TABLE `finance_entries` (
+	`id` integer PRIMARY KEY AUTOINCREMENT,
+	`order_id` integer NOT NULL,
+	`sub_order_id` integer,
+	`kind` text NOT NULL,
+	`amount` integer NOT NULL,
+	`currency_id` integer NOT NULL,
+	`date` text NOT NULL,
+	`comment` text DEFAULT '' NOT NULL,
+	`version` integer DEFAULT 0 NOT NULL,
+	`created_by` integer NOT NULL,
+	`created_at` integer NOT NULL,
+	`updated_at` integer NOT NULL,
+	CONSTRAINT `fk_finance_entries_order_id_orders_id_fk` FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`),
+	CONSTRAINT `fk_finance_entries_sub_order_id_sub_orders_id_fk` FOREIGN KEY (`sub_order_id`) REFERENCES `sub_orders`(`id`),
+	CONSTRAINT `fk_finance_entries_currency_id_currencies_id_fk` FOREIGN KEY (`currency_id`) REFERENCES `currencies`(`id`),
+	CONSTRAINT `fk_finance_entries_created_by_users_id_fk` FOREIGN KEY (`created_by`) REFERENCES `users`(`id`)
 );
 --> statement-breakpoint
 CREATE TABLE `order_stages` (
@@ -194,11 +239,16 @@ CREATE TABLE `users` (
 	`last_login_at` integer
 );
 --> statement-breakpoint
+CREATE INDEX `comments_order` ON `comments` (`order_id`);--> statement-breakpoint
 CREATE INDEX `events_at` ON `events` (`at`);--> statement-breakpoint
 CREATE INDEX `events_order` ON `events` (`order_id`);--> statement-breakpoint
 CREATE INDEX `events_actor` ON `events` (`actor_id`);--> statement-breakpoint
 CREATE INDEX `files_order` ON `files` (`order_id`);--> statement-breakpoint
+CREATE INDEX `files_document` ON `files` (`document_id`);--> statement-breakpoint
 CREATE INDEX `files_sub_order_stage` ON `files` (`sub_order_id`,`order_stage_id`);--> statement-breakpoint
+CREATE INDEX `files_finance` ON `files` (`finance_entry_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `files_document_version` ON `files` (`document_id`,`version`);--> statement-breakpoint
+CREATE INDEX `finance_entries_order` ON `finance_entries` (`order_id`);--> statement-breakpoint
 CREATE UNIQUE INDEX `order_stages_position` ON `order_stages` (`order_id`,`position`);--> statement-breakpoint
 CREATE INDEX `orders_state` ON `orders` (`state`);--> statement-breakpoint
 CREATE INDEX `orders_responsible` ON `orders` (`responsible_id`);--> statement-breakpoint

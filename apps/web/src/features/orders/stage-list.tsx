@@ -5,7 +5,13 @@ import { CARD, cx } from '../../components/ui.tsx';
 import { formatDateTime, shortName } from '../../lib/format.ts';
 import { executorsLabel } from '../stages/executor-picker.tsx';
 import { StageMarker } from './order-status.tsx';
-import { completedBy, type StageState, stageState } from './sub-order.ts';
+import {
+  completedBy,
+  inheritedStages,
+  nextOptions,
+  type StageState,
+  stageState,
+} from './sub-order.ts';
 
 const STATE_TEXT: Record<StageState, string> = {
   done: 'пройден',
@@ -26,13 +32,22 @@ export function StageList({
   onSelect: (stageId: number) => void;
 }) {
   const lastMove = sub.moves.at(-1);
+  const inherited = inheritedStages(order, sub);
+  const current = order.stages.find((stage) => stage.id === sub.currentStageId);
+  const nextNames =
+    current && sub.state === 'active'
+      ? nextOptions(order, current).map((option) => (option.id === null ? 'архив' : option.name))
+      : [];
   return (
     <nav aria-label="Этапы заказа" className={cx(CARD, 'p-1.5')}>
       <ol className="flex flex-col gap-0.5">
         {order.stages.map((stage, index) => {
           const selected = stage.id === selectedId;
-          const state = stageState(sub, stage.id);
-          const done = state === 'done' ? completedBy(sub, stage.id) : null;
+          const own = stageState(sub, stage.id);
+          // Этап, пройденный родителем до появления подзаказа, — тоже пройден.
+          const from = own === 'pending' ? inherited.get(stage.id) : undefined;
+          const state = from ? 'done' : own;
+          const done = own === 'done' ? completedBy(sub, stage.id) : null;
           const last = index === order.stages.length - 1;
           return (
             <li key={stage.id} className="relative">
@@ -68,17 +83,24 @@ export function StageList({
                     <span className="sr-only">, {STATE_TEXT[state]}</span>
                   </span>
                   <span className="block truncate text-xs text-subtle">
-                    {done?.user
-                      ? shortName(done.user.fullName)
-                      : stage.executors.responsible &&
-                          stage.executors.roles.length === 0 &&
-                          stage.executors.users.length === 0
-                        ? shortName(order.responsible.fullName)
-                        : executorsLabel(stage.executors)}
+                    {from
+                      ? `у ${from}`
+                      : done?.user
+                        ? shortName(done.user.fullName)
+                        : stage.executors.responsible &&
+                            stage.executors.roles.length === 0 &&
+                            stage.executors.users.length === 0
+                          ? shortName(order.responsible.fullName)
+                          : executorsLabel(stage.executors)}
                   </span>
                 </span>
                 {state === 'active' && sub.waitingForMe && <Badge tone="accent">Ваш</Badge>}
               </button>
+              {state === 'active' && nextNames.length > 1 && (
+                <p className="mt-0.5 mb-1 ml-11 text-xs text-subtle">
+                  Дальше: {nextNames.join(' или ')}
+                </p>
+              )}
             </li>
           );
         })}

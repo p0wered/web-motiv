@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FINANCE_KINDS } from '../domain/finance.ts';
 import {
   MOVE_KINDS,
   ORDER_STATES,
@@ -10,10 +11,11 @@ import {
 import { stageFieldsSchema, stageFieldValueSchema } from '../domain/stage-fields.ts';
 import { executorsViewSchema, userRefSchema } from './common.ts';
 import { eventSchema } from './events.ts';
+import { commentSchema, currencyRefSchema } from './finance.ts';
 import { statusRefSchema } from './statuses.ts';
 
 export const customerSchema = z.string().trim().min(1, 'Укажите покупателя').max(200);
-const commentSchema = z.string().trim().max(2000);
+const orderCommentSchema = z.string().trim().max(2000);
 const reasonSchema = z.string().trim().max(500).default('');
 const idSchema = z.number().int().positive();
 /** Версия, которую видел клиент: если заказ (подзаказ) успели изменить, правка отклоняется. */
@@ -24,7 +26,7 @@ export const createOrderRequestSchema = z.strictObject({
   templateId: z.number().int().positive({ message: 'Выберите схему' }),
   number: orderNumberSchema,
   customer: customerSchema,
-  comment: commentSchema.default(''),
+  comment: orderCommentSchema.default(''),
 });
 
 /** Шапка заказа: номер, покупатель и комментарий — ответственному, ответственный — по праву. */
@@ -32,7 +34,7 @@ export const updateOrderRequestSchema = z.strictObject({
   version: versionSchema,
   number: orderNumberSchema.optional(),
   customer: customerSchema.optional(),
-  comment: commentSchema.optional(),
+  comment: orderCommentSchema.optional(),
   responsibleId: idSchema.optional(),
 });
 
@@ -92,25 +94,42 @@ export const subOrderStageParamsSchema = z.strictObject({
 export const ORDER_LIST_VIEWS = ['active', 'drafts', 'archive', 'all'] as const;
 export type OrderListView = (typeof ORDER_LIST_VIEWS)[number];
 
+/** Сортировка списка: по этапу и статусу — строка на подзаказ (плоский список). */
+export const ORDER_SORTS = ['number', 'customer', 'stage', 'status', 'created', 'updated'] as const;
+export type OrderSort = (typeof ORDER_SORTS)[number];
+
 export const ordersQuerySchema = z.strictObject({
   view: z.enum(ORDER_LIST_VIEWS).default('active'),
-  /** Только заказы, где подзаказ ждёт вошедшего сотрудника. */
+  /** Только подзаказы, которые ждут вошедшего сотрудника («Мои задачи», «Только мои этапы»). */
   tasks: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .default(false),
+  /** Заказы, в схеме которых есть этап вошедшего сотрудника (пройденный, текущий или впереди). */
+  mine: z
     .enum(['true', 'false'])
     .transform((value) => value === 'true')
     .default(false),
   search: z.string().trim().max(100).optional(),
   templateId: z.coerce.number().int().positive().optional(),
   responsibleId: z.coerce.number().int().positive().optional(),
-  /** Курсор: заказы с id меньше этого. */
-  before: z.coerce.number().int().positive().optional(),
+  /** Этап библиотеки, на котором подзаказ сейчас. */
+  stageId: z.coerce.number().int().positive().optional(),
+  statusId: z.coerce.number().int().positive().optional(),
+  sort: z.enum(ORDER_SORTS).default('updated'),
+  dir: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
+/** Версия документа: файл поля этапа подзаказа или вложение финансовой записи. */
 export const orderFileSchema = z.object({
   id: z.string(),
-  stageId: z.number(),
-  fieldId: z.string(),
+  /** Общий для всех версий документа. */
+  documentId: z.string(),
+  version: z.number(),
+  stageId: z.number().nullable(),
+  fieldId: z.string().nullable(),
   name: z.string(),
   mime: z.string(),
   size: z.number(),
@@ -154,6 +173,7 @@ export const subOrderSchema = z.object({
   createdAt: z.iso.datetime(),
   /** Значения полей по этапам (ключ — id этапа заказа). */
   values: z.record(z.string(), z.record(z.string(), stageFieldValueSchema)),
+  /** Все версии документов подзаказа, от старых к новым. */
   files: z.array(orderFileSchema),
   moves: z.array(moveSchema),
   /** Куда отправит «Вернуть» (или на какой этап вернёт из архива). */
@@ -167,6 +187,8 @@ export const subOrderSchema = z.object({
   canUnarchive: z.boolean(),
   /** Может выделить из него часть или создать хвост. */
   canCreateChild: z.boolean(),
+  /** Может загружать новые версии документов: подзаказ на его этапе (или он ответственный). */
+  canEditDocuments: z.boolean(),
 });
 
 /** Подзаказ в строке списка. */
@@ -175,7 +197,17 @@ export const subOrderSummarySchema = z.object({
   kind: z.enum(SUB_ORDER_KINDS),
   number: z.string(),
   state: z.enum(SUB_ORDER_STATES),
-  stage: z.object({ id: z.number(), name: z.string(), executors: executorsViewSchema }).nullable(),
+  createdAt: z.iso.datetime(),
+  stage: z
+    .object({
+      id: z.number(),
+      /** Этап библиотеки — для фильтра по этапу. */
+      libraryId: z.number().nullable(),
+      name: z.string(),
+      position: z.number(),
+      executors: executorsViewSchema,
+    })
+    .nullable(),
   status: statusRefSchema.nullable(),
   cancelled: z.boolean(),
   waitingForMe: z.boolean(),
@@ -198,7 +230,34 @@ export const orderSummarySchema = z.object({
 
 export const ordersResponseSchema = z.object({
   items: z.array(orderSummarySchema),
-  nextBefore: z.number().nullable(),
+  /** Сколько всего строк по фильтру. */
+  total: z.number(),
+  /** Плоский список: у каждой строки один подзаказ (сортировка или фильтр по этапу, статусу). */
+  flat: z.boolean(),
+});
+
+export const financeEntrySchema = z.object({
+  id: z.number(),
+  kind: z.enum(FINANCE_KINDS),
+  /** В рублях (единицах валюты), до копеек. */
+  amount: z.number(),
+  currency: currencyRefSchema,
+  date: z.string(),
+  comment: z.string(),
+  subOrderId: z.number().nullable(),
+  version: z.number(),
+  createdBy: userRefSchema.nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  files: z.array(orderFileSchema),
+});
+
+/** Итог по валюте: оплачено, отгружено, баланс = оплачено − отгружено. */
+export const financeTotalSchema = z.object({
+  currency: currencyRefSchema,
+  paid: z.number(),
+  shipped: z.number(),
+  balance: z.number(),
 });
 
 export const orderSchema = orderSummarySchema.omit({ subOrders: true }).extend({
@@ -208,6 +267,13 @@ export const orderSchema = orderSummarySchema.omit({ subOrders: true }).extend({
   stages: z.array(orderStageSchema),
   subOrders: z.array(subOrderSchema),
   history: z.array(eventSchema),
+  comments: z.array(commentSchema),
+  finance: z.object({
+    entries: z.array(financeEntrySchema),
+    totals: z.array(financeTotalSchema),
+    /** Право вносить оплаты и отгрузки — при любом этапе. */
+    canEdit: z.boolean(),
+  }),
   /** Может менять номер, покупателя и комментарий (ответственный или с правом). */
   canEditHeader: z.boolean(),
   /** Может отменить заказ и сменить ответственного. */
@@ -226,6 +292,10 @@ export const directoryResponseSchema = z.array(directoryUserSchema);
 
 export const myTasksCountSchema = z.object({ count: z.number() });
 
+export const stageOptionsSchema = z.array(
+  z.object({ id: z.number(), name: z.string(), archived: z.boolean() }),
+);
+
 export type OrderListQuery = z.input<typeof ordersQuerySchema>;
 export type OrderSummary = z.infer<typeof orderSummarySchema>;
 export type SubOrderSummary = z.infer<typeof subOrderSummarySchema>;
@@ -234,6 +304,8 @@ export type OrderStage = z.infer<typeof orderStageSchema>;
 export type SubOrder = z.infer<typeof subOrderSchema>;
 export type Move = z.infer<typeof moveSchema>;
 export type OrderFile = z.infer<typeof orderFileSchema>;
+export type FinanceEntry = z.infer<typeof financeEntrySchema>;
+export type FinanceTotal = z.infer<typeof financeTotalSchema>;
 export type DirectoryUser = z.infer<typeof directoryUserSchema>;
 export type CreateOrderRequest = z.input<typeof createOrderRequestSchema>;
 export type UpdateOrderRequest = z.input<typeof updateOrderRequestSchema>;

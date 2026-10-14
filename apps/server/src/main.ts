@@ -7,6 +7,7 @@ import { BootstrapError, createAdmin, ensureAdminRole, hasUsers } from './bootst
 import { loadConfig } from './config.ts';
 import { openDb } from './db/db.ts';
 import { seedDemo, SeedError } from './demo/seed-demo.ts';
+import { ensureDefaultCurrency } from './finance/currencies-service.ts';
 import { dataPaths, ensureDataDirs } from './paths.ts';
 import { ensureSystemStatuses } from './statuses/statuses-service.ts';
 
@@ -20,6 +21,7 @@ const hasher = new PasswordHasher();
 
 if (ensureAdminRole(db)) log.info('Создана роль «Администратор»');
 ensureSystemStatuses(db);
+ensureDefaultCurrency(db);
 if (!hasUsers(db)) {
   // ДЕМО-TIMEWEB: на Timeweb App Platform нет консоли для `seed-demo`, а база пересоздаётся при
   // каждом деплое — заполняем её демо-данными при запуске. Убрать до релиза.

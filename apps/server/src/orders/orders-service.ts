@@ -5,9 +5,13 @@
 import {
   type AuditEvent,
   type cancelOrderRequestSchema,
+  type Comment,
+  type createCommentRequestSchema,
   type createOrderRequestSchema,
   type createSubOrderRequestSchema,
+  type FinanceTotal,
   type forwardRequestSchema,
+  fromMinor,
   isStageExecutor,
   missingRequiredFields,
   type MoveKind,
@@ -29,23 +33,13 @@ import {
   type updateOrderRequestSchema,
   type UserRef,
 } from '@webmotiv/shared';
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  exists,
-  inArray,
-  isNull,
-  lt,
-  ne,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { AppDb, Tx } from '../db/db.ts';
 import {
+  comments,
+  currencies,
+  financeEntries,
   files,
   orders,
   orderStages,
@@ -158,6 +152,42 @@ type ForwardInput = z.output<typeof forwardRequestSchema>;
 type ReturnInput = z.output<typeof returnRequestSchema>;
 type SetStatusInput = z.output<typeof setStatusRequestSchema>;
 type OrdersQuery = z.output<typeof ordersQuerySchema>;
+type CreateCommentInput = z.output<typeof createCommentRequestSchema>;
+type FileRow = typeof files.$inferSelect;
+
+/** Версия документа для ответа. */
+export function fileOf(file: FileRow, users: Map<number, UserRef>): OrderFile {
+  return {
+    id: file.id,
+    documentId: file.documentId,
+    version: file.version,
+    stageId: file.orderStageId,
+    fieldId: file.fieldId,
+    name: file.originalName,
+    mime: file.mime,
+    size: file.size,
+    uploadedAt: file.uploadedAt.toISOString(),
+    uploadedBy: users.get(file.uploadedBy) ?? null,
+  };
+}
+
+/** Сколько документов (не версий) в каждом поле этапа подзаказа — для «Готово». */
+export function documentCounts(db: AppDb | Tx, subId: number, stageId: number) {
+  const documents = new Map<string, Set<string>>();
+  for (const file of db
+    .select({ fieldId: files.fieldId, documentId: files.documentId })
+    .from(files)
+    .where(and(eq(files.subOrderId, subId), eq(files.orderStageId, stageId)))
+    .all()) {
+    if (file.fieldId === null) continue;
+    const set = documents.get(file.fieldId) ?? new Set<string>();
+    set.add(file.documentId);
+    documents.set(file.fieldId, set);
+  }
+  return new Map([...documents].map(([fieldId, set]) => [fieldId, set.size]));
+}
+
+const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
 
 interface Loaded {
   order: OrderRow;
@@ -230,36 +260,118 @@ export class OrdersService {
     return this.get(id, viewer);
   }
 
-  list(query: OrdersQuery, viewer: Viewer): { items: OrderSummary[]; nextBefore: number | null } {
+  /**
+   * Список: фильтры — в SQL, сортировка и страницы — в коде (заказов у офиса сотни, не миллионы).
+   * Сортировка или фильтр по этапу и статусу, «мои этапы» — плоский список: строка на подзаказ.
+   */
+  list(
+    query: OrdersQuery,
+    viewer: Viewer,
+  ): { items: OrderSummary[]; total: number; flat: boolean } {
     const byView: Record<OrdersQuery['view'], SQL> = {
       active: eq(orders.state, 'active'),
       drafts: eq(orders.state, 'draft'),
       archive: eq(orders.state, 'archived'),
       all: ne(orders.state, 'draft'),
     };
+    const subCondition = (condition: SQL) =>
+      exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(subOrders)
+          .leftJoin(orderStages, eq(orderStages.id, subOrders.currentStageId))
+          .where(and(eq(subOrders.orderId, orders.id), condition)),
+      );
     const conditions: (SQL | undefined)[] = [
       byView[query.view],
-      query.before ? lt(orders.id, query.before) : undefined,
       query.templateId ? eq(orders.templateId, query.templateId) : undefined,
       query.responsibleId ? eq(orders.responsibleId, query.responsibleId) : undefined,
       query.search
         ? sql`${orders.searchText} LIKE ${`%${escapeLike(query.search.toLocaleLowerCase('ru'))}%`} ESCAPE '\\'`
         : undefined,
+      query.stageId ? subCondition(eq(orderStages.sourceStageId, query.stageId)) : undefined,
+      query.statusId ? subCondition(eq(subOrders.statusId, query.statusId)) : undefined,
       this.visibility(viewer),
       query.tasks ? this.waitingFor(viewer) : undefined,
+      query.mine ? this.withMyStage(viewer) : undefined,
     ];
     const rows = this.db
       .select()
       .from(orders)
       .where(and(...conditions))
       .orderBy(desc(orders.id))
-      .limit(query.limit + 1)
       .all();
-    const page = rows.slice(0, query.limit);
-    return {
-      items: this.summaries(page, viewer),
-      nextBefore: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
+    const summaries = this.summaries(rows, viewer);
+
+    const flat =
+      query.sort === 'stage' ||
+      query.sort === 'status' ||
+      query.stageId !== undefined ||
+      query.statusId !== undefined ||
+      query.tasks;
+    const subState = { active: 'active', drafts: 'draft', archive: 'archived', all: null }[
+      query.view
+    ];
+    const items = flat
+      ? summaries.flatMap((order) =>
+          order.subOrders
+            .filter(
+              (sub) =>
+                (subState === null ? sub.state !== 'draft' : sub.state === subState) &&
+                (!query.stageId || sub.stage?.libraryId === query.stageId) &&
+                (!query.statusId || sub.status?.id === query.statusId) &&
+                (!query.tasks || sub.waitingForMe),
+            )
+            .map((sub) => ({ ...order, subOrders: [sub] })),
+        )
+      : summaries;
+
+    const direction = query.dir === 'asc' ? 1 : -1;
+    const first = (order: OrderSummary) => order.subOrders[0];
+    // Пустые значения (нет этапа, нет статуса) — всегда в конце.
+    const compareMaybe = <T>(a: T | undefined, b: T | undefined, by: (x: T, y: T) => number) =>
+      a === undefined ? (b === undefined ? 0 : 1) : b === undefined ? -1 : by(a, b) * direction;
+    const byKey: Record<OrdersQuery['sort'], (a: OrderSummary, b: OrderSummary) => number> = {
+      number: (a, b) =>
+        collator.compare(first(a)?.number ?? a.number, first(b)?.number ?? b.number) * direction,
+      customer: (a, b) => collator.compare(a.customer, b.customer) * direction,
+      // По ходу процесса — по месту этапа в схеме, при равенстве — по названию.
+      stage: (a, b) =>
+        compareMaybe(
+          first(a)?.stage ?? undefined,
+          first(b)?.stage ?? undefined,
+          (x, y) => x.position - y.position || collator.compare(x.name, y.name),
+        ),
+      status: (a, b) =>
+        compareMaybe(first(a)?.status ?? undefined, first(b)?.status ?? undefined, (x, y) =>
+          x.id === y.id ? 0 : x.id - y.id,
+        ),
+      created: (a, b) =>
+        ((flat ? (first(a)?.createdAt ?? a.createdAt) : a.createdAt) <
+        (flat ? (first(b)?.createdAt ?? b.createdAt) : b.createdAt)
+          ? -1
+          : 1) * direction,
+      updated: (a, b) =>
+        (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0) * direction,
     };
+    // Устойчивая сортировка: при равенстве — по номеру.
+    const sorted = [...items].sort(
+      (a, b) =>
+        byKey[query.sort](a, b) ||
+        collator.compare(first(a)?.number ?? a.number, first(b)?.number ?? b.number),
+    );
+    const offset = (query.page - 1) * query.limit;
+    return { items: sorted.slice(offset, offset + query.limit), total: sorted.length, flat };
+  }
+
+  /** Этапы библиотеки (id, название) — для фильтра списка; архивные — в конце. */
+  stageOptions(): { id: number; name: string; archived: boolean }[] {
+    return this.db
+      .select({ id: stages.id, name: stages.name, archivedAt: stages.archivedAt })
+      .from(stages)
+      .all()
+      .map((row) => ({ id: row.id, name: row.name, archived: row.archivedAt !== null }))
+      .sort((a, b) => Number(a.archived) - Number(b.archived) || collator.compare(a.name, b.name));
   }
 
   /** Сколько подзаказов ждут вошедшего сотрудника — для счётчика в меню. */
@@ -300,7 +412,7 @@ export class OrdersService {
       .select()
       .from(files)
       .where(eq(files.orderId, id))
-      .orderBy(asc(files.uploadedAt))
+      .orderBy(asc(files.uploadedAt), asc(files.version))
       .all();
     const history: AuditEvent[] = queryEvents(this.db, { orderId: id, limit: 200 }).items;
     const stageById = new Map(stageRows.map((stage) => [stage.id, stage]));
@@ -329,16 +441,7 @@ export class OrdersService {
         ),
         files: fileRows
           .filter((file) => file.subOrderId === sub.id)
-          .map((file): OrderFile => ({
-            id: file.id,
-            stageId: file.orderStageId,
-            fieldId: file.fieldId,
-            name: file.originalName,
-            mime: file.mime,
-            size: file.size,
-            uploadedAt: file.uploadedAt.toISOString(),
-            uploadedBy: refs.users.get(file.uploadedBy) ?? null,
-          })),
+          .map((file) => fileOf(file, refs.users)),
         moves: moves.map((move) => ({
           id: move.id,
           kind: move.kind,
@@ -358,6 +461,7 @@ export class OrdersService {
           previousStage(moves) !== null,
         canCreateChild:
           order.state !== 'draft' && sub.kind !== 'tail' && (responsible || manage || executor),
+        canEditDocuments: canAct(viewer, order, sub, current),
       };
     });
 
@@ -380,6 +484,11 @@ export class OrdersService {
       })),
       subOrders: subOrderList,
       history,
+      comments: this.commentsOf(id, refs),
+      finance: {
+        ...this.financeOf(id, fileRows, refs),
+        canEdit: viewer.permissions.has('finance.edit'),
+      },
       canEditHeader: order.state !== 'archived' && (responsible || manage),
       canManage: order.state === 'active' && manage,
       canStart: order.state === 'draft' && order.createdBy === viewer.id,
@@ -692,18 +801,10 @@ export class OrdersService {
       if (!stage) throw new HttpError(409, 'Подзаказ не на этапе.');
       assertCanAct(viewer, order, sub, stage);
 
-      const fileCounts = new Map<string, number>();
-      for (const file of tx
-        .select({ fieldId: files.fieldId })
-        .from(files)
-        .where(and(eq(files.subOrderId, sub.id), eq(files.orderStageId, stage.id)))
-        .all()) {
-        fileCounts.set(file.fieldId, (fileCounts.get(file.fieldId) ?? 0) + 1);
-      }
       const missing = missingRequiredFields(
         stage.fields,
         this.valuesOf(tx, sub.id, stage.id),
-        fileCounts,
+        documentCounts(tx, sub.id, stage.id),
       );
       if (missing.length > 0) {
         throw new HttpError(
@@ -809,6 +910,47 @@ export class OrdersService {
       return order.id;
     });
     return this.get(orderId, viewer);
+  }
+
+  /** Комментарий к заказу — любой, кто видит заказ; можно отметить подзаказ. */
+  addComment(orderId: number, input: CreateCommentInput, viewer: Viewer): Order {
+    this.db.transaction((tx) => {
+      const { order } = this.load(tx, orderId, viewer);
+      let subLabel: string | null = null;
+      if (input.subOrderId !== null) {
+        const sub = this.subsOf(tx, [orderId]).find((item) => item.id === input.subOrderId);
+        if (!sub) throw fieldError('subOrderId', 'Подзаказ не из этого заказа');
+        subLabel = subNumber(order, sub);
+      }
+      const now = new Date();
+      const comment = tx
+        .insert(comments)
+        .values({
+          orderId,
+          subOrderId: input.subOrderId,
+          authorId: viewer.id,
+          text: input.text,
+          createdAt: now,
+        })
+        .returning()
+        .get();
+      this.touch(tx, order, {});
+      recordEvent(tx, {
+        actorId: viewer.id,
+        action: 'order.comment_added',
+        entityType: 'comment',
+        entityId: comment.id,
+        orderId,
+        ip: viewer.ip,
+        payload: { number: order.number, ...(subLabel ? { subOrder: subLabel } : {}) },
+      });
+    });
+    return this.get(orderId, viewer);
+  }
+
+  /** Изменение заказа извне (финансы, файлы): время «изменён» в списке. */
+  touchOrder(tx: Tx, order: OrderRow): void {
+    this.touch(tx, order, {});
   }
 
   // ---- Загрузка и проверки ----
@@ -1024,6 +1166,76 @@ export class OrdersService {
 
   // ---- Чтение ----
 
+  private commentsOf(orderId: number, refs: Refs): Comment[] {
+    return this.db
+      .select()
+      .from(comments)
+      .where(eq(comments.orderId, orderId))
+      .orderBy(asc(comments.id))
+      .all()
+      .map((row) => ({
+        id: row.id,
+        subOrderId: row.subOrderId,
+        author: refs.users.get(row.authorId) ?? null,
+        text: row.text,
+        createdAt: row.createdAt.toISOString(),
+      }));
+  }
+
+  /** Записи финансов (новые сверху) и итоги по валютам. */
+  private financeOf(
+    orderId: number,
+    fileRows: FileRow[],
+    refs: Refs,
+  ): Omit<Order['finance'], 'canEdit'> {
+    const currencyById = new Map(
+      this.db
+        .select()
+        .from(currencies)
+        .all()
+        .map((row) => [row.id, { id: row.id, code: row.code, name: row.name }]),
+    );
+    const rows = this.db
+      .select()
+      .from(financeEntries)
+      .where(eq(financeEntries.orderId, orderId))
+      .orderBy(desc(financeEntries.date), desc(financeEntries.id))
+      .all();
+    const totals = new Map<number, FinanceTotal>();
+    for (const row of rows) {
+      const currency = currencyById.get(row.currencyId);
+      if (!currency) continue;
+      const total = totals.get(row.currencyId) ?? { currency, paid: 0, shipped: 0, balance: 0 };
+      if (row.kind === 'payment') total.paid += row.amount;
+      else total.shipped += row.amount;
+      totals.set(row.currencyId, total);
+    }
+    return {
+      entries: rows.map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        amount: fromMinor(row.amount),
+        currency: currencyById.get(row.currencyId) ?? { id: row.currencyId, code: '', name: '' },
+        date: row.date,
+        comment: row.comment,
+        subOrderId: row.subOrderId,
+        version: row.version,
+        createdBy: refs.users.get(row.createdBy) ?? null,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+        files: fileRows
+          .filter((file) => file.financeEntryId === row.id)
+          .map((file) => fileOf(file, refs.users)),
+      })),
+      totals: [...totals.values()].map((total) => ({
+        ...total,
+        paid: fromMinor(total.paid),
+        shipped: fromMinor(total.shipped),
+        balance: fromMinor(total.paid - total.shipped),
+      })),
+    };
+  }
+
   private stagesOf(db: AppDb | Tx, orderId: number): StageRow[] {
     return db
       .select()
@@ -1104,6 +1316,27 @@ export class OrdersService {
     );
   }
 
+  /** В схеме заказа есть этап этого сотрудника — сам, через роль или как ответственного. */
+  private withMyStage(viewer: Viewer): SQL {
+    return exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(orderStages)
+        .where(
+          and(
+            eq(orderStages.orderId, orders.id),
+            or(
+              and(
+                sql`json_extract(${orderStages.executors}, '$.responsible') = 1`,
+                eq(orders.responsibleId, viewer.id),
+              ),
+              executorsMention(orderStages.executors, viewer),
+            ),
+          ),
+        ),
+    );
+  }
+
   /** В заказе есть подзаказ в работе, текущий этап которого — этого сотрудника. */
   private waitingFor(viewer: Viewer): SQL {
     return exists(
@@ -1121,13 +1354,19 @@ export class OrdersService {
     );
   }
 
-  private summaryBase(order: OrderRow, refs: Refs): Omit<OrderSummary, 'subOrders'> {
+  private summaryBase(
+    order: OrderRow,
+    refs: Refs,
+    templateNames?: Map<number, string>,
+  ): Omit<OrderSummary, 'subOrders'> {
     const templateName =
+      templateNames?.get(order.templateId) ??
       this.db
         .select({ name: templates.name })
         .from(templates)
         .where(eq(templates.id, order.templateId))
-        .get()?.name ?? '';
+        .get()?.name ??
+      '';
     return {
       id: order.id,
       number: order.number,
@@ -1155,6 +1394,13 @@ export class OrdersService {
         .map((stage) => [stage.id, stage]),
     );
     const subs = this.subsOf(this.db, ids);
+    const templateNames = new Map(
+      this.db
+        .select({ id: templates.id, name: templates.name })
+        .from(templates)
+        .all()
+        .map((row) => [row.id, row.name]),
+    );
     const lastMoveKind = new Map<number, MoveKind>();
     for (const move of this.movesOf(
       this.db,
@@ -1164,7 +1410,7 @@ export class OrdersService {
     }
 
     return rows.map((order) => ({
-      ...this.summaryBase(order, refs),
+      ...this.summaryBase(order, refs, templateNames),
       subOrders: subs
         .filter((sub) => sub.orderId === order.id)
         .map((sub) => {
@@ -1174,8 +1420,15 @@ export class OrdersService {
             kind: sub.kind,
             number: subNumber(order, sub),
             state: sub.state,
+            createdAt: sub.createdAt.toISOString(),
             stage: stage
-              ? { id: stage.id, name: stage.name, executors: executorsView(stage.executors, refs) }
+              ? {
+                  id: stage.id,
+                  libraryId: stage.sourceStageId,
+                  name: stage.name,
+                  position: stage.position,
+                  executors: executorsView(stage.executors, refs),
+                }
               : null,
             status: sub.statusId === null ? null : (statusesById.get(sub.statusId) ?? null),
             cancelled: sub.state === 'archived' && lastMoveKind.get(sub.id) === 'cancel',
