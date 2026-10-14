@@ -24,7 +24,7 @@ interface FieldEditorProps {
 
 /**
  * Поле этапа строкой: ручка, тип, название (редактируется на месте), обязательность. Подсказка,
- * смена типа и варианты — в раскрывающихся настройках.
+ * смена типа и варианты – в раскрывающихся настройках.
  */
 export function FieldEditor({ field, onChange, onRemove, handle, error, isNew }: FieldEditorProps) {
   const [expanded, setExpanded] = useState(isNew && field.type === 'select');

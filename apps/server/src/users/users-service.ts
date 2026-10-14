@@ -206,7 +206,7 @@ export class UsersService {
     });
   }
 
-  /** Названия ролей по id (по алфавиту); неизвестная роль — ошибка формы. */
+  /** Названия ролей по id (по алфавиту); неизвестная роль – ошибка формы. */
   private requireRoles(tx: Tx, roleIds: number[]): string[] {
     if (roleIds.length === 0) return [];
     const found = tx

@@ -10,7 +10,7 @@ interface RadioProps {
   disabled?: boolean;
 }
 
-/** Вариант выбора строкой списка — пара к Checkbox. */
+/** Вариант выбора строкой списка – пара к Checkbox. */
 export function Radio({ name, checked, onSelect, label, description, disabled }: RadioProps) {
   const id = useId();
   return (

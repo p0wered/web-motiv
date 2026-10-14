@@ -1,6 +1,6 @@
 /**
  * UUID v4 для новых полей и вариантов. crypto.randomUUID есть только в защищённом контексте
- * (HTTPS или localhost) — по HTTP в локальной сети собираем UUID из getRandomValues.
+ * (HTTPS или localhost) – по HTTP в локальной сети собираем UUID из getRandomValues.
  */
 export function newId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();

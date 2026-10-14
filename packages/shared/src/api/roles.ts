@@ -12,7 +12,7 @@ export const roleSchema = z.object({
   name: z.string(),
   permissions: z.array(z.enum(PERMISSIONS)),
   userCount: z.number(),
-  /** В скольких этапах библиотеки роль — исполнитель (такую роль нельзя удалить). */
+  /** В скольких этапах библиотеки роль – исполнитель (такую роль нельзя удалить). */
   stageCount: z.number(),
 });
 

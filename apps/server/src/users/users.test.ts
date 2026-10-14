@@ -13,7 +13,7 @@ function roleId(t: TestApp, name: string, headers: Record<string, string>) {
 }
 
 describe('сотрудники', () => {
-  it('создание: временный пароль работает один раз — до смены', async () => {
+  it('создание: временный пароль работает один раз – до смены', async () => {
     const t = await createTestApp();
     const admin = await asAdmin(t);
     const managerRole = await roleId(t, 'Менеджер', admin);

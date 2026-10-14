@@ -25,7 +25,7 @@ export const notFound = (message = 'Не найдено') => new HttpError(404, 
 export const fieldError = (field: string, message: string) =>
   new HttpError(422, 'Проверьте поля формы.', { fields: { [field]: message } });
 
-/** Разбор входных данных: при ошибке — 422 с сообщениями по полям. */
+/** Разбор входных данных: при ошибке – 422 с сообщениями по полям. */
 export function parseInput<T extends z.ZodType>(schema: T, data: unknown): z.output<T> {
   const parsed = schema.safeParse(data);
   if (!parsed.success) {
@@ -34,7 +34,7 @@ export function parseInput<T extends z.ZodType>(schema: T, data: unknown): z.out
   return parsed.data;
 }
 
-/** Разбор параметров адреса и строки запроса: при ошибке — 400 (это не ошибка формы). */
+/** Разбор параметров адреса и строки запроса: при ошибке – 400 (это не ошибка формы). */
 export function parseParams<T extends z.ZodType>(schema: T, data: unknown): z.output<T> {
   const parsed = schema.safeParse(data);
   if (!parsed.success) throw new HttpError(400, 'Некорректный запрос.');

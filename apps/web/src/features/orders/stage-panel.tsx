@@ -32,11 +32,11 @@ interface StagePanelProps {
   sub: SubOrder;
   stage: OrderStage;
   users: DirectoryUser[];
-  /** Подзаказ ушёл с этапа — карточка переключается на его новое положение. */
+  /** Подзаказ ушёл с этапа – карточка переключается на его новое положение. */
   onMoved: () => void;
 }
 
-/** Исполнители этапа заказа: ответственный — по имени. */
+/** Исполнители этапа заказа: ответственный – по имени. */
 export function stageExecutorsText(order: Order, stage: OrderStage): string {
   return [
     ...(stage.executors.responsible
@@ -61,11 +61,11 @@ function stageMeta(order: Order, sub: SubOrder, stage: OrderStage): string {
 /** Выбранный этап подзаказа: работа на нём (если он сейчас ваш) или просмотр. */
 export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProps) {
   const values = sub.values[stage.id] ?? {};
-  // В полях — последние версии документов; старые — в блоке «Документы».
+  // В полях – последние версии документов; старые – в блоке «Документы».
   const files = documentsOf(sub.files.filter((file) => file.stageId === stage.id)).map(
     (document) => document.latest,
   );
-  // key в родителе — по подзаказу и этапу: при переходе черновик начинается заново.
+  // key в родителе – по подзаказу и этапу: при переходе черновик начинается заново.
   const [draft, setDraft] = useState<Draft>(() => toDraft(stage.fields, values));
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -112,7 +112,7 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
     );
   };
 
-  /** После конфликта — свежий заказ с сервера, черновик этапа — по нему. */
+  /** После конфликта – свежий заказ с сервера, черновик этапа – по нему. */
   const reload = async () => {
     save.reset();
     forward.reset();
@@ -200,7 +200,7 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
 
           {stage.fields.length === 0 && (
             <p className="text-[13px] text-subtle">
-              {editable ? 'Полей нет — когда этап выполнен, нажмите «Готово».' : 'Полей нет.'}
+              {editable ? 'Полей нет – когда этап выполнен, нажмите «Готово».' : 'Полей нет.'}
             </p>
           )}
 
@@ -309,7 +309,7 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
   );
 }
 
-/** «Готово»: один путь дальше — подтверждение; развилка — выбор, куда отправить. */
+/** «Готово»: один путь дальше – подтверждение; развилка – выбор, куда отправить. */
 function ForwardDialog({
   order,
   stage,
@@ -327,7 +327,7 @@ function ForwardDialog({
 }) {
   const options = nextOptions(order, stage);
   const only = options.length === 1 ? options[0] : undefined;
-  // undefined — ещё не выбрано; null — архив.
+  // undefined – ещё не выбрано; null – архив.
   const [choice, setChoice] = useState<number | null | undefined>(only?.id);
 
   return (
@@ -338,7 +338,7 @@ function ForwardDialog({
       description={
         only
           ? only.id === null
-            ? 'Подзаказ уйдёт в архив — заказ по нему завершён.'
+            ? 'Подзаказ уйдёт в архив – заказ по нему завершён.'
             : `Подзаказ перейдёт на этап «${only.name}». Вернуть его сюда сможет исполнитель того этапа.`
           : 'Куда отправить подзаказ дальше?'
       }

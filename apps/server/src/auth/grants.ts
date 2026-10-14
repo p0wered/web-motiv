@@ -1,10 +1,10 @@
 // Никто не выдаёт права, которых нет у него самого: иначе сотрудник с правом «Управлять
-// сотрудниками» назначил бы себе роль администратора, а с правом на роли — добавил бы своей роли
+// сотрудниками» назначил бы себе роль администратора, а с правом на роли – добавил бы своей роли
 // любые права.
 import { type Permission, PERMISSION_LABELS } from '@webmotiv/shared';
 import { HttpError } from '../http/errors.ts';
 
-/** Права того, кто действует; `all` — администратор сервера через CLI. */
+/** Права того, кто действует; `all` – администратор сервера через CLI. */
 export type ActorPermissions = ReadonlySet<Permission> | 'all';
 
 export function missingPermissions(

@@ -1,6 +1,6 @@
 // Демо-данные для показа офису (PLAN.md §9): сотрудники, статусы, две схемы и заказы на разных
-// этапах — с развилкой, возвратом, выделением, хвостом и отменой.
-// Всё создаётся через сервисы приложения — с теми же проверками и записями в журнал, что и из
+// этапах – с развилкой, возвратом, выделением, хвостом и отменой.
+// Всё создаётся через сервисы приложения – с теми же проверками и записями в журнал, что и из
 // интерфейса; затем время событий «разносится» по последним неделям, чтобы история выглядела живой.
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -211,7 +211,7 @@ const STAGES: Record<
   },
 };
 
-/** Схема: этапы по порядку и переходы; не указан — на следующий, у последнего — в архив. */
+/** Схема: этапы по порядку и переходы; не указан – на следующий, у последнего – в архив. */
 const TEMPLATES: Record<
   'supply' | 'stock',
   {
@@ -224,7 +224,7 @@ const TEMPLATES: Record<
   supply: {
     name: 'Заказ под поставку',
     description:
-      'Счёт, закупка у поставщика и отгрузка. Если всё есть на складе — после счёта сразу отгрузка.',
+      'Счёт, закупка у поставщика и отгрузка. Если всё есть на складе – после счёта сразу отгрузка.',
     stages: ['intake', 'invoice', 'purchase', 'arrival', 'shipment', 'closing'],
     next: { invoice: ['purchase', 'shipment'] },
   },
@@ -238,17 +238,17 @@ const TEMPLATES: Record<
 // ---- Заказы ----
 
 const ITEMS = [
-  'STM32F103C8T6 — 200 шт\nРезистор 0805 10 кОм 1% — 5000 шт\nКонденсатор 0805 100 нФ X7R — 5000 шт\nLM1117-3.3 SOT-223 — 200 шт\nUSB Type-C 16 pin — 200 шт',
-  'ATmega328P-AU — 50 шт\nКварц 16 МГц HC-49S — 50 шт\nСветодиод 0603 зелёный — 500 шт',
-  'Реле HF46F-G/12-HS1 — 120 шт\nОптопара PC817 — 300 шт\nДиод 1N4007 — 1000 шт',
-  'ESP32-WROOM-32E — 30 шт\nAMS1117-3.3 — 30 шт\nРазъём PLS-40 — 60 шт',
-  'Транзистор IRLZ44N — 400 шт\nДрайвер IR2104 — 100 шт\nКонденсатор 1000 мкФ 35 В — 200 шт',
-  'Микросхема MAX485 — 150 шт\nTVS-диод SMBJ6.5CA — 300 шт',
+  'STM32F103C8T6 – 200 шт\nРезистор 0805 10 кОм 1% – 5000 шт\nКонденсатор 0805 100 нФ X7R – 5000 шт\nLM1117-3.3 SOT-223 – 200 шт\nUSB Type-C 16 pin – 200 шт',
+  'ATmega328P-AU – 50 шт\nКварц 16 МГц HC-49S – 50 шт\nСветодиод 0603 зелёный – 500 шт',
+  'Реле HF46F-G/12-HS1 – 120 шт\nОптопара PC817 – 300 шт\nДиод 1N4007 – 1000 шт',
+  'ESP32-WROOM-32E – 30 шт\nAMS1117-3.3 – 30 шт\nРазъём PLS-40 – 60 шт',
+  'Транзистор IRLZ44N – 400 шт\nДрайвер IR2104 – 100 шт\nКонденсатор 1000 мкФ 35 В – 200 шт',
+  'Микросхема MAX485 – 150 шт\nTVS-диод SMBJ6.5CA – 300 шт',
 ];
 
 /**
- * Шаг пути подзаказа: этап — заполнить текущий и перейти на него; `archive` — заполнить и
- * отправить в архив; `{ back }` — исполнитель текущего этапа возвращает с этой причиной.
+ * Шаг пути подзаказа: этап – заполнить текущий и перейти на него; `archive` – заполнить и
+ * отправить в архив; `{ back }` – исполнитель текущего этапа возвращает с этой причиной.
  */
 type Step = StageKey | 'archive' | { back: string };
 
@@ -259,7 +259,7 @@ interface DemoSubOrder {
   parent: 'main' | string;
   /** Создаётся после стольких шагов основного подзаказа. */
   after: number;
-  /** Первый — этап, с которого подзаказ начинает. */
+  /** Первый – этап, с которого подзаказ начинает. */
   path: [StageKey, ...Step[]];
   partial?: boolean;
 }
@@ -271,11 +271,11 @@ interface DemoOrder {
   customer: string;
   contact: string;
   comment?: string;
-  /** Когда заказ создан — дней назад. */
+  /** Когда заказ создан – дней назад. */
   daysAgo: number;
   /** Остаётся черновиком. */
   draft?: boolean;
-  /** Путь основного подзаказа после запуска; последний этап — текущий. */
+  /** Путь основного подзаказа после запуска; последний этап – текущий. */
   path: Step[];
   /** Текущий этап частично заполнен (черновик этапа). */
   partial?: boolean;
@@ -285,8 +285,8 @@ interface DemoOrder {
   status?: StatusKey;
   subOrders?: DemoSubOrder[];
   /**
-   * Финансы — бухгалтер, после стольких шагов основного подзаказа (0 — сразу после запуска:
-   * аванс). Сумма — доля от суммы счёта.
+   * Финансы – бухгалтер, после стольких шагов основного подзаказа (0 – сразу после запуска:
+   * аванс). Сумма – доля от суммы счёта.
    */
   finance?: { after: number; kind: FinanceKind; share: number; comment?: string; doc?: boolean }[];
   comments?: { after: number; by: UserKey; text: string }[];
@@ -337,7 +337,7 @@ const ORDERS: DemoOrder[] = [
     responsible: 'manager',
     customer: 'ООО «Техносвязь»',
     contact: 'Громова Ирина, отдел закупок',
-    comment: 'Часть позиций отгружаем от ООО «Радиодеталь-Юг» — у покупателя договор с ними.',
+    comment: 'Часть позиций отгружаем от ООО «Радиодеталь-Юг» – у покупателя договор с ними.',
     daysAgo: 13,
     path: ['invoice', 'purchase', 'arrival', 'shipment'],
     subOrders: [
@@ -350,14 +350,14 @@ const ORDERS: DemoOrder[] = [
         after: 4,
         kind: 'shipment',
         share: 0.4,
-        comment: 'Отгружено частично, остальное — хвостом 33188-01',
+        comment: 'Отгружено частично, остальное – хвостом 33188-01',
       },
     ],
     comments: [
       {
         after: 1,
         by: 'manager',
-        text: 'Часть R выставляем от «Радиодеталь-Юг» — реквизиты у бухгалтерии.',
+        text: 'Часть R выставляем от «Радиодеталь-Юг» – реквизиты у бухгалтерии.',
       },
     ],
   },
@@ -372,7 +372,7 @@ const ORDERS: DemoOrder[] = [
       'invoice',
       'purchase',
       'arrival',
-      { back: 'Пришли реле с другой маркировкой — нужна замена у поставщика.' },
+      { back: 'Пришли реле с другой маркировкой – нужна замена у поставщика.' },
       'arrival',
     ],
     finance: [{ after: 1, kind: 'payment', share: 1, doc: true }],
@@ -403,7 +403,7 @@ const ORDERS: DemoOrder[] = [
     responsible: 'manager',
     customer: 'НИИ «Импульс»',
     contact: 'Лаборатория № 3, Ефимов П. Л.',
-    comment: 'Всё есть на складе — закупка не нужна.',
+    comment: 'Всё есть на складе – закупка не нужна.',
     daysAgo: 6,
     path: ['invoice', 'shipment'],
     finance: [{ after: 1, kind: 'payment', share: 1, doc: true }],
@@ -455,7 +455,7 @@ const ORDERS: DemoOrder[] = [
   },
 ];
 
-/** Паузы между шагами заказа (часы) — по кругу; похоже на рабочий ритм. */
+/** Паузы между шагами заказа (часы) – по кругу; похоже на рабочий ритм. */
 const STEP_HOURS = [1.5, 20, 3, 26, 2, 44, 5, 22, 1];
 
 // ---- Время ----
@@ -477,14 +477,14 @@ const TIMESTAMPS: Record<string, string[]> = {
   events: ['at'],
 };
 
-/** Суммы счетов демо-заказов — по порядку; финансы берут от них доли. */
+/** Суммы счетов демо-заказов – по порядку; финансы берут от них доли. */
 const INVOICE_AMOUNTS = [
   79_250, 18_430.5, 46_900, 152_000, 33_780, 9_640, 61_315, 27_000, 104_500, 12_200, 8_400,
 ];
 
 /**
  * Выполнить шаг «как будто» в момент `at`: всё, что шаг записал с отметкой «сейчас», получает
- * время `at`. Моменты шагов — в прошлом, поэтому следующие шаги их не задевают.
+ * время `at`. Моменты шагов – в прошлом, поэтому следующие шаги их не задевают.
  */
 async function at<T>(db: AppDb, when: Date, step: () => T | Promise<T>): Promise<T> {
   const since = Date.now();
@@ -508,7 +508,7 @@ function workTime(ms: number): number {
   return date.getTime();
 }
 
-/** Утро рабочего дня `daysAgo` дней назад (выходные — к пятнице), плюс `minutes`. */
+/** Утро рабочего дня `daysAgo` дней назад (выходные – к пятнице), плюс `minutes`. */
 function workMorning(now: Date, daysAgo: number, minutes: number): number {
   const date = new Date(now.getTime() - daysAgo * DAY);
   while (date.getDay() === 0 || date.getDay() === 6) date.setDate(date.getDate() - 1);
@@ -531,17 +531,17 @@ export async function seedDemo(
   db: AppDb,
   hasher: PasswordHasher,
   paths: DataPaths,
-  // ДЕМО-TIMEWEB: `password` — только для показа на Timeweb (DEMO_PASSWORD), убрать до релиза.
+  // ДЕМО-TIMEWEB: `password` – только для показа на Timeweb (DEMO_PASSWORD), убрать до релиза.
   { now = new Date(), password: fixedPassword }: { now?: Date; password?: string } = {},
 ): Promise<SeedResult> {
-  // Сотрудники могут уже быть (например, свой администратор) — они остаются. А этапы, шаблоны
-  // и заказы — только демо: в базу, где они есть, демо не подмешивается.
+  // Сотрудники могут уже быть (например, свой администратор) – они остаются. А этапы, шаблоны
+  // и заказы – только демо: в базу, где они есть, демо не подмешивается.
   const used = [orders, stages, templates].some(
     (table) => (db.select({ count: count() }).from(table).get()?.count ?? 0) > 0,
   );
   if (used) {
     throw new SeedError(
-      'В базе уже есть этапы, шаблоны или заказы — демо-данные добавляются только в базу без них. ' +
+      'В базе уже есть этапы, шаблоны или заказы – демо-данные добавляются только в базу без них. ' +
         'Удалите каталог данных (или укажите другой DATA_DIR) и запустите снова.',
     );
   }
@@ -560,7 +560,7 @@ export async function seedDemo(
       .map((role) => [role.name, role.id]),
   );
 
-  // ДЕМО-TIMEWEB: пароль задан (DEMO_PASSWORD) — проверяем по тем же правилам, что и пароли сотрудников.
+  // ДЕМО-TIMEWEB: пароль задан (DEMO_PASSWORD) – проверяем по тем же правилам, что и пароли сотрудников.
   const fixedProblem =
     fixedPassword === undefined
       ? null
@@ -571,7 +571,7 @@ export async function seedDemo(
   let password = fixedPassword ?? generateTemporaryPassword();
   while (passwordProblem(password)) password = generateTemporaryPassword();
 
-  // Сотрудники — месяц назад.
+  // Сотрудники – месяц назад.
   const ids = {} as Record<UserKey, number>;
   for (const [index, user] of DEMO_USERS.entries()) {
     const roleId = roleIds.get(user.role);
@@ -620,7 +620,7 @@ export async function seedDemo(
   };
   const adminActor: Actor = { id: ids.admin, ip: null, permissions: 'all' };
 
-  // Статусы, этапы и схемы — администратор, за 4 недели до сегодня.
+  // Статусы, этапы и схемы – администратор, за 4 недели до сегодня.
   const statusesService = new StatusesService(db);
   const stagesService = new StagesService(db);
   const templatesService = new TemplatesService(db);
@@ -691,7 +691,7 @@ export async function seedDemo(
     ).id;
   }
 
-  // Заказы: шаги всех заказов — в общем порядке времени, чтобы журнал шёл по порядку.
+  // Заказы: шаги всех заказов – в общем порядке времени, чтобы журнал шёл по порядку.
   const ordersService = new OrdersService(db);
   const filesService = new FilesService(db, paths, ordersService);
   const financeService = new FinanceService(db, ordersService, filesService);
@@ -705,7 +705,7 @@ export async function seedDemo(
 
   for (const [index, demo] of ORDERS.entries()) {
     const responsible = viewer(demo.responsible);
-    // Шаги — в рабочее время, но не позже, чем «только что».
+    // Шаги – в рабочее время, но не позже, чем «только что».
     let time = Math.min(workMorning(now, demo.daysAgo, 20 + ((index * 97) % 300)), latest);
     let step = 0;
     const later = () => {
@@ -743,7 +743,7 @@ export async function seedDemo(
       return viewer(ROLE_USERS[executor.role] ?? 'admin');
     };
 
-    /** Заполнить этап подзаказа; черновик этапа — половина полей и без файлов. */
+    /** Заполнить этап подзаказа; черновик этапа – половина полей и без файлов. */
     const fill = (number: string, key: StageKey, partial: boolean) => {
       const by = executorOf(key);
       const when = later();
@@ -770,7 +770,7 @@ export async function seedDemo(
       });
     };
 
-    /** После возврата документы этапа загружаются заново — новыми версиями. */
+    /** После возврата документы этапа загружаются заново – новыми версиями. */
     const revise = (number: string, key: StageKey) => {
       const by = executorOf(key);
       const { files } = stageData(key, index, demo, new Date(time));
@@ -797,10 +797,10 @@ export async function seedDemo(
       });
     };
 
-    /** Путь подзаказа по шагам; стопка этапов — чтобы знать, куда вернёт «Вернуть». */
+    /** Путь подзаказа по шагам; стопка этапов – чтобы знать, куда вернёт «Вернуть». */
     const walker = (number: string, from: StageKey) => {
       const stack: StageKey[] = [from];
-      // После возврата этап уже заполнен — второй раз его не заполняют, только «Готово».
+      // После возврата этап уже заполнен – второй раз его не заполняют, только «Готово».
       const filled = new Set<StageKey>();
       return {
         step(item: Step) {
@@ -853,7 +853,7 @@ export async function seedDemo(
       ordersService.start(order.id, order.version, responsible);
     });
 
-    // Основной подзаказ — по шагам; выделения и хвосты появляются после нужного шага основного.
+    // Основной подзаказ – по шагам; выделения и хвосты появляются после нужного шага основного.
     const main = walker(demo.number, 'intake');
     const tails = new Map<string, number>();
     for (let position = 0; position <= demo.path.length; position++) {

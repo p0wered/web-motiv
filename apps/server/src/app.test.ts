@@ -60,7 +60,7 @@ describe('app', () => {
         'sec-fetch-site': 'same-origin',
       },
     });
-    // Маршрута нет — но до него запрос дошёл.
+    // Маршрута нет – но до него запрос дошёл.
     expect(response.statusCode).toBe(404);
   });
 
@@ -90,7 +90,7 @@ describe('app', () => {
     expect(() => app.get('/api/forgotten', async () => 'ok')).toThrow(/config\.access/);
   });
 
-  it('неизвестный маршрут API — 404 в JSON', async () => {
+  it('неизвестный маршрут API – 404 в JSON', async () => {
     const { app } = await createTestApp();
     const response = await app.inject({ method: 'GET', url: '/api/nope' });
     expect(response.statusCode).toBe(404);
@@ -110,7 +110,7 @@ describe('app', () => {
       expect(response.headers['content-security-policy']).toBeDefined();
     });
 
-    it('несуществующий файл сборки — 404, а не страница', async () => {
+    it('несуществующий файл сборки – 404, а не страница', async () => {
       const { app } = await createTestApp({ webDistDir: dist });
       const response = await app.inject({ method: 'GET', url: '/assets/index-old.js' });
       expect(response.statusCode).toBe(404);

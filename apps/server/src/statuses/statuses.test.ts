@@ -16,7 +16,7 @@ const patch = (t: TestApp, headers: Record<string, string>, id: number, payload:
   t.app.inject({ method: 'PATCH', url: `/api/statuses/${id}`, headers, payload });
 
 describe('статусы', () => {
-  it('встроенный «Отменён» есть сразу; справочник видят все, правят — с правом', async () => {
+  it('встроенный «Отменён» есть сразу; справочник видят все, правят – с правом', async () => {
     const { t, boss, buh } = await setup();
     const list = (await t.app.inject({ url: '/api/statuses', headers: buh })).json();
     expect(list).toEqual([
@@ -55,7 +55,7 @@ describe('статусы', () => {
     expect(renamed.json()).toMatchObject({ name: 'Отказ', color: 'red', system: true });
   });
 
-  it('использованный статус — только в архив; архивный не назначить этапу', async () => {
+  it('использованный статус – только в архив; архивный не назначить этапу', async () => {
     const { t, boss } = await setup();
     const status = (await create(t, boss, { name: 'Ждём оплату', color: 'yellow' })).json();
     await createStage(t, boss, { name: 'Счёт', defaultStatusId: status.id });

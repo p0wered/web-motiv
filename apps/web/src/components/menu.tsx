@@ -31,7 +31,7 @@ export function MenuButton({
 }: MenuButtonProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  // Снизу не помещается — меню открывается вверх (как выпадающие списки полей).
+  // Снизу не помещается – меню открывается вверх (как выпадающие списки полей).
   const { open, placement, align, show, hide: close } = usePopover(triggerRef, menuRef);
   const menuId = useId();
 

@@ -8,11 +8,11 @@ interface PageProps {
   title: string;
   /** Пояснение под заголовком страницы. */
   description?: ReactNode;
-  /** Справа от заголовка — главные действия страницы. */
+  /** Справа от заголовка – главные действия страницы. */
   actions?: ReactNode;
-  /** `narrow` — одна колонка для форм и настроек, `wide` — списки и заказ. */
+  /** `narrow` – одна колонка для форм и настроек, `wide` – списки и заказ. */
   width?: 'narrow' | 'wide';
-  /** Кнопка «назад» слева от заголовка — у вложенных страниц (сотрудник → список). */
+  /** Кнопка «назад» слева от заголовка – у вложенных страниц (сотрудник → список). */
   back?: { to: string; label: string };
   children: ReactNode;
 }
@@ -20,10 +20,10 @@ interface PageProps {
 /** Страница внутри оболочки: крупный заголовок слева и блоки под ним. */
 export function Page({ title, description, actions, width = 'wide', back, children }: PageProps) {
   useEffect(() => {
-    document.title = `${title} — WebMotiv`;
+    document.title = `${title} – WebMotiv`;
   }, [title]);
 
-  // relative — точка отсчёта для кнопки «назад» у левого края области контента.
+  // relative – точка отсчёта для кнопки «назад» у левого края области контента.
   return (
     <div className="relative">
       <div
@@ -37,7 +37,7 @@ export function Page({ title, description, actions, width = 'wide', back, childr
             <div className="flex min-h-9 min-w-0 items-center gap-2">
               {back && (
                 // У узкой страницы на широком экране кнопка с подписью прижата к левому краю
-                // области контента, на одной высоте с заголовком; иначе — стрелка перед заголовком.
+                // области контента, на одной высоте с заголовком; иначе – стрелка перед заголовком.
                 <Link
                   to={back.to}
                   aria-label={`Назад: ${back.label}`}

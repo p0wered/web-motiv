@@ -26,7 +26,7 @@ function focusItem(event: PointerEvent<HTMLElement>) {
 }
 
 /**
- * Сотрудник внизу сайдбара; по нажатию — меню (шаблон WAI-ARIA «menu button»): профиль,
+ * Сотрудник внизу сайдбара; по нажатию – меню (шаблон WAI-ARIA «menu button»): профиль,
  * тема, выход. Меню открывается вверх.
  */
 export function UserMenu() {

@@ -23,7 +23,7 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ PORT: '70000' })).toThrow(/PORT/);
   });
 
-  it('бэкапы: по умолчанию в 03:00 в data/backups, off — без расписания', () => {
+  it('бэкапы: по умолчанию в 03:00 в data/backups, off – без расписания', () => {
     const config = loadConfig({ DATA_DIR: '/srv/webmotiv' });
     expect(config.backup).toEqual({
       dir: '/srv/webmotiv/backups',
@@ -37,7 +37,7 @@ describe('loadConfig', () => {
   });
 
   // ДЕМО-TIMEWEB: убрать до релиза вместе с DEMO_PASSWORD.
-  it('DEMO_PASSWORD: пустая строка — не задан', () => {
+  it('DEMO_PASSWORD: пустая строка – не задан', () => {
     expect(loadConfig({}).demoPassword).toBeNull();
     expect(loadConfig({ DEMO_PASSWORD: '' }).demoPassword).toBeNull();
     expect(loadConfig({ DEMO_PASSWORD: 'синий трактор едет' }).demoPassword).toBe(

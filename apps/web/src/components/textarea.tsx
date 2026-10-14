@@ -1,12 +1,12 @@
 import { forwardRef, type TextareaHTMLAttributes } from 'react';
 import { cx } from './ui.tsx';
 
-/** Многострочное поле с плавающей подписью Field — как TextInput, но растёт по содержимому. */
+/** Многострочное поле с плавающей подписью Field – как TextInput, но растёт по содержимому. */
 export const TextArea = forwardRef<
   HTMLTextAreaElement,
   TextareaHTMLAttributes<HTMLTextAreaElement>
 >(function TextArea({ className, placeholder = ' ', rows = 2, ...props }, ref) {
-  // Пустое поле — ровно h-12, как TextInput: рамка 1 + 21 + строка 20 + 5 + рамка 1.
+  // Пустое поле – ровно h-12, как TextInput: рамка 1 + 21 + строка 20 + 5 + рамка 1.
   // Первая строка стоит там же, где текст в TextInput.
   return (
     <textarea

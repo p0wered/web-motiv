@@ -1,6 +1,6 @@
 // Документы заказа (PLAN.md §7.4, REWORK.md §4.7): файлы полей этапов подзаказа с версиями и
-// вложения финансовых записей. Белый список форматов, тип — по сигнатуре содержимого, загрузка
-// потоком во временный файл и атомарный перенос, на диске — UUID вместо имени.
+// вложения финансовых записей. Белый список форматов, тип – по сигнатуре содержимого, загрузка
+// потоком во временный файл и атомарный перенос, на диске – UUID вместо имени.
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { rename, rm, stat } from 'node:fs/promises';
@@ -30,7 +30,7 @@ import {
 
 const SIGNATURES: Record<AllowedFileType['signature'], number[]> = {
   pdf: [0x25, 0x50, 0x44, 0x46, 0x2d], // %PDF-
-  zip: [0x50, 0x4b, 0x03, 0x04], // PK.. — docx, xlsx
+  zip: [0x50, 0x4b, 0x03, 0x04], // PK.. – docx, xlsx
   ole: [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], // doc, xls
   jpeg: [0xff, 0xd8, 0xff],
   png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
@@ -41,7 +41,7 @@ export function matchesSignature(head: Buffer, type: AllowedFileType): boolean {
   return head.length >= signature.length && signature.every((byte, index) => head[index] === byte);
 }
 
-/** Имя файла без пути и управляющих символов — только для показа и Content-Disposition. */
+/** Имя файла без пути и управляющих символов – только для показа и Content-Disposition. */
 export function cleanFileName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? '';
   // eslint-disable-next-line no-control-regex
@@ -96,7 +96,7 @@ export class FilesService {
     this.orders = orders;
   }
 
-  /** Возвращает id заказа — чтобы ответить свежим заказом. */
+  /** Возвращает id заказа – чтобы ответить свежим заказом. */
   async upload(input: UploadInput, viewer: Viewer): Promise<number> {
     const name = cleanFileName(input.fileName);
     const extension = fileExtension(name);
@@ -188,7 +188,7 @@ export class FilesService {
     return row.orderId;
   }
 
-  /** Удалить: документ поля (все версии) — пока подзаказ на этом этапе; вложение — по праву. */
+  /** Удалить: документ поля (все версии) – пока подзаказ на этом этапе; вложение – по праву. */
   async delete(fileId: string, viewer: Viewer): Promise<number> {
     const file = this.load(fileId, viewer);
     const { order } = file;
@@ -228,7 +228,7 @@ export class FilesService {
     return order.id;
   }
 
-  /** Удалить все файлы финансовой записи — вместе с ней (в её транзакции). */
+  /** Удалить все файлы финансовой записи – вместе с ней (в её транзакции). */
   filesOfEntry(entryId: number): string[] {
     return this.db
       .select({ id: files.id })
@@ -242,7 +242,7 @@ export class FilesService {
     for (const id of ids) await rm(path.join(this.paths.filesDir, id), { force: true });
   }
 
-  /** Файл для отдачи: только тому, кто видит заказ. Каждое скачивание — в журнал. */
+  /** Файл для отдачи: только тому, кто видит заказ. Каждое скачивание – в журнал. */
   async download(fileId: string, inline: boolean, viewer: Viewer): Promise<DownloadInfo> {
     const { row: file, order, sub, stage } = this.load(fileId, viewer);
     const type = ALLOWED_FILE_TYPES[fileExtension(file.originalName)];
@@ -270,7 +270,7 @@ export class FilesService {
       name: file.originalName,
       mime: type?.mime ?? 'application/octet-stream',
       size: info.size,
-      // Показать в браузере — только PDF и картинки; остальное всегда скачивается.
+      // Показать в браузере – только PDF и картинки; остальное всегда скачивается.
       inline: inline && Boolean(type?.inline),
     };
   }
@@ -279,7 +279,7 @@ export class FilesService {
     return createReadStream(filePath);
   }
 
-  /** Файл с заказом (и подзаказом, этапом) — если сотрудник видит заказ; иначе 404. */
+  /** Файл с заказом (и подзаказом, этапом) – если сотрудник видит заказ; иначе 404. */
   private load(fileId: string, viewer: Viewer) {
     const row = this.db.select().from(files).where(eq(files.id, fileId)).get();
     if (!row) throw notFound('Файл не найден');
@@ -317,7 +317,7 @@ export class FilesService {
         if (!field.multiple && existing >= 1) {
           throw new HttpError(
             409,
-            'В это поле — один файл. Загрузите новую версию или удалите прежний.',
+            'В это поле – один файл. Загрузите новую версию или удалите прежний.',
           );
         }
         if (existing >= FILES_PER_FIELD_LIMIT) {
@@ -341,7 +341,7 @@ export class FilesService {
         if (file.row.financeEntryId !== null) {
           this.assertFinanceEdit(viewer);
         } else {
-          // Документы подзаказа правит тот, кто сейчас работает с ним, — любой его документ.
+          // Документы подзаказа правит тот, кто сейчас работает с ним, – любой его документ.
           const current = file.stages?.find((stage) => stage.id === file.sub?.currentStageId);
           if (!file.sub || !canAct(viewer, file.order, file.sub, current)) {
             throw new HttpError(

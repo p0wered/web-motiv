@@ -3,9 +3,9 @@ import { type ButtonHTMLAttributes, forwardRef } from 'react';
 import { cx } from './ui.tsx';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger-soft' | 'danger-ghost';
-/** `lg` — в хедере: по высоте совпадает со строкой поиска (h-10). */
+/** `lg` – в хедере: по высоте совпадает со строкой поиска (h-10). */
 type ButtonSize = 'md' | 'lg';
-/** `xl` — у кнопок действий в шапке страницы. */
+/** `xl` – у кнопок действий в шапке страницы. */
 type ButtonRounded = 'lg' | 'xl';
 
 const BUTTON_BASE =
@@ -20,7 +20,7 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   secondary: `bg-sunken text-fg hover:text-accent ${ACCENT_FRAME}`,
   // Без фона в покое; при наведении акцентом окрашивается только иконка, текст остаётся.
   ghost: `text-fg ${ACCENT_FRAME} [&_svg]:transition-colors hover:[&_svg]:text-accent`,
-  // Опасные действия: «Удалить», «Заблокировать» — и на странице, и в подтверждении.
+  // Опасные действия: «Удалить», «Заблокировать» – и на странице, и в подтверждении.
   'danger-soft': 'border border-transparent bg-danger-soft text-danger hover:border-danger/50',
   'danger-ghost':
     'border border-transparent text-danger hover:border-danger/50 hover:bg-danger-soft',
@@ -49,7 +49,7 @@ interface ButtonClassOptions {
   className?: string | undefined;
 }
 
-/** Классы кнопки — для ссылок, которые выглядят как кнопки. */
+/** Классы кнопки – для ссылок, которые выглядят как кнопки. */
 export function buttonClasses({
   variant = 'secondary',
   size = 'md',

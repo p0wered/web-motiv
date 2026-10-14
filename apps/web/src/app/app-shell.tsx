@@ -28,7 +28,7 @@ interface NavItem {
   icon: LucideIcon;
   /** Пункт виден, только если у сотрудника есть это право. */
   permission?: Permission;
-  /** Число справа — сколько заказов ждёт сотрудника. */
+  /** Число справа – сколько заказов ждёт сотрудника. */
   badge?: number | undefined;
 }
 
@@ -47,7 +47,7 @@ const SETUP_NAV: NavItem[] = [
   { to: '/audit', label: 'Журнал', icon: ScrollText, permission: 'audit.view' },
 ];
 
-// Пункт лежит прямо на сером фоне; выбранный поднимается белой плашкой — как блоки контента.
+// Пункт лежит прямо на сером фоне; выбранный поднимается белой плашкой – как блоки контента.
 // Отступы подобраны так, чтобы в режиме иконок (w-16) иконка стояла ровно по центру
 // и при сворачивании не сдвигалась.
 const NAV_ITEM =
@@ -93,7 +93,7 @@ function SidebarLink({ to, label, icon: Icon, badge }: NavItem) {
               >
                 {badge}
               </span>
-              {/* В режиме иконок числа не видно — только точка на иконке. */}
+              {/* В режиме иконок числа не видно – только точка на иконке. */}
               <span
                 aria-hidden
                 className="absolute ml-3 -mt-3 hidden size-2 rounded-full bg-accent rail:block"
@@ -108,7 +108,7 @@ function SidebarLink({ to, label, icon: Icon, badge }: NavItem) {
 
 /**
  * Оболочка приложения: сайдбар на сером фоне и контент страницы справа. Сайдбар сворачивается
- * до иконок кнопкой в шапке, на узком экране — всегда.
+ * до иконок кнопкой в шапке, на узком экране – всегда.
  */
 export function AppShell() {
   const me = useCurrentUser();
@@ -128,12 +128,12 @@ export function AppShell() {
         className="flex w-60 shrink-0 flex-col gap-5 p-3 rail:w-16 bg-sidebar [--subtle:var(--sidebar-subtle)]
         transition-[width] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
       >
-        {/* Знак и название гаснут и сжимаются до нуля — кнопка уезжает вместе с краем сайдбара
+        {/* Знак и название гаснут и сжимаются до нуля – кнопка уезжает вместе с краем сайдбара
             и в режиме иконок встаёт по их оси. На узком экране шапки нет: сворачивать нечего. */}
         {canToggle && (
-          // pl-1.75: +1px рамки у пунктов меню — кнопка и текст на одной оси с иконками.
+          // pl-1.75: +1px рамки у пунктов меню – кнопка и текст на одной оси с иконками.
           <div className="flex h-9 items-center overflow-hidden pr-1.5 pl-1.75">
-            {/* Отступ — у вложенного span: у самого flex-элемента он не сжался бы до нуля. */}
+            {/* Отступ – у вложенного span: у самого flex-элемента он не сжался бы до нуля. */}
             <span className={cx('min-w-0 flex-1 overflow-hidden', RAIL_FADE)}>
               <span className="flex items-center gap-2 pl-1.5">
                 <WebMotivMark className="size-6 shrink-0" />
@@ -169,7 +169,7 @@ export function AppShell() {
           </div>
           {setup.length > 0 && (
             <div className="flex flex-col gap-0.5">
-              {/* В режиме иконок заголовок гаснет, но держит место — иконки не прыгают. */}
+              {/* В режиме иконок заголовок гаснет, но держит место – иконки не прыгают. */}
               <h2 className={cx('mb-1 truncate px-3 text-xs font-medium text-subtle', RAIL_FADE)}>
                 Настройка
               </h2>

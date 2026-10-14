@@ -16,7 +16,7 @@ const toggle = (ids: number[], id: number, on: boolean) =>
 
 /**
  * Кто работает на этапе (REWORK.md §4.5): ответственный по заказу, сотрудники с ролями и
- * конкретные сотрудники — в любом сочетании.
+ * конкретные сотрудники – в любом сочетании.
  */
 export function ExecutorPicker({ value, onChange, error }: ExecutorPickerProps) {
   const roles = useRoles();
@@ -30,7 +30,7 @@ export function ExecutorPicker({ value, onChange, error }: ExecutorPickerProps) 
           checked={value.responsible}
           onChange={(responsible) => onChange({ ...value, responsible })}
           label="Ответственный по заказу"
-          description="Тот, кто ведёт заказ, — обычно первый и последний этапы"
+          description="Тот, кто ведёт заказ, – обычно первый и последний этапы"
         />
       </div>
       {(roles.isPending || users.isPending) && <Loading />}
@@ -85,7 +85,7 @@ export function ExecutorPicker({ value, onChange, error }: ExecutorPickerProps) 
   );
 }
 
-/** Исполнители из ответа сервера — в форму. */
+/** Исполнители из ответа сервера – в форму. */
 export const executorsValue = (view: ExecutorsView): StageExecutors => ({
   responsible: view.responsible,
   roleIds: view.roles.map((role) => role.id),

@@ -21,7 +21,7 @@ export function OrderNewPage() {
   const [templateId, setTemplateId] = useState<number | null>(null);
   const [form, setForm] = useState({ number: '', customer: '', comment: '' });
   const errors = isApiError(create.error, 422) ? create.error.fields : {};
-  // Одна схема — выбирать нечего.
+  // Одна схема – выбирать нечего.
   const chosen = templateId ?? (active.length === 1 ? (active[0]?.id ?? null) : null);
 
   const submit = (event: FormEvent) => {
@@ -85,7 +85,7 @@ export function OrderNewPage() {
                   : undefined)
               }
               submitLabel="Создать черновик"
-              message="Черновик видите только вы — запустите его, когда всё готово"
+              message="Черновик видите только вы – запустите его, когда всё готово"
               icon={Plus}
               onReset={() => navigate('/orders')}
             />
@@ -96,7 +96,7 @@ export function OrderNewPage() {
             <LoadError error={templates.error} onRetry={() => void templates.refetch()} />
           )}
           {templates.data && active.length === 0 && (
-            <p className="text-[13px] text-subtle">Схем нет — их создают в разделе «Схемы».</p>
+            <p className="text-[13px] text-subtle">Схем нет – их создают в разделе «Схемы».</p>
           )}
           {/* Пустой список не рендерим: его отрицательный отступ съел бы низ карточки. */}
           {active.length > 0 && (

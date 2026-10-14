@@ -1,4 +1,4 @@
-// Финансы заказа (REWORK.md §4.8): оплаты и отгрузки. С этапами не связаны — правятся при любом
+// Финансы заказа (REWORK.md §4.8): оплаты и отгрузки. С этапами не связаны – правятся при любом
 // положении заказа, по праву `finance.edit` (оно проверяется на маршрутах).
 import {
   type createFinanceEntryRequestSchema,
@@ -19,7 +19,7 @@ type CreateInput = z.output<typeof createFinanceEntryRequestSchema>;
 type UpdateInput = z.output<typeof updateFinanceEntryRequestSchema>;
 type EntryRow = typeof financeEntries.$inferSelect;
 
-/** «Оплата 12 500,00 RUB от 2026-10-13» — для журнала. */
+/** «Оплата 12 500,00 RUB от 2026-10-13» – для журнала. */
 function describe(row: Pick<EntryRow, 'kind' | 'amount' | 'date'>, code: string) {
   return {
     kind: FINANCE_KIND_LABELS[row.kind],
@@ -40,7 +40,7 @@ export class FinanceService {
     this.files = files;
   }
 
-  /** Возвращает id заказа — чтобы ответить свежим заказом. */
+  /** Возвращает id заказа – чтобы ответить свежим заказом. */
   create(orderId: number, input: CreateInput, viewer: Viewer): number {
     this.db.transaction((tx) => {
       const { order } = this.orders.load(tx, orderId, viewer);
@@ -81,7 +81,7 @@ export class FinanceService {
     return this.db.transaction((tx) => {
       const { entry, order } = this.load(tx, entryId, viewer);
       if (entry.version !== input.version) {
-        throw new HttpError(409, 'Запись уже изменил другой сотрудник — обновите страницу.', {
+        throw new HttpError(409, 'Запись уже изменил другой сотрудник – обновите страницу.', {
           code: VERSION_CONFLICT,
         });
       }
@@ -123,7 +123,7 @@ export class FinanceService {
     });
   }
 
-  /** Удаление записи — вместе с её документами. */
+  /** Удаление записи – вместе с её документами. */
   async delete(entryId: number, viewer: Viewer): Promise<number> {
     const fileIds = this.files.filesOfEntry(entryId);
     const orderId = this.db.transaction((tx) => {
@@ -147,7 +147,7 @@ export class FinanceService {
     return orderId;
   }
 
-  /** Запись и её заказ — если сотрудник видит заказ; иначе 404. */
+  /** Запись и её заказ – если сотрудник видит заказ; иначе 404. */
   private load(tx: Tx, entryId: number, viewer: Viewer) {
     const entry = tx.select().from(financeEntries).where(eq(financeEntries.id, entryId)).get();
     if (!entry) throw notFound('Запись не найдена');

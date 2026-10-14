@@ -7,7 +7,7 @@ interface SwitchProps {
   disabled?: boolean;
 }
 
-/** Переключатель с подписью справа — как тема в меню: подпись тоже кликабельна. */
+/** Переключатель с подписью справа – как тема в меню: подпись тоже кликабельна. */
 export function Switch({ checked, onChange, label, disabled }: SwitchProps) {
   return (
     <button

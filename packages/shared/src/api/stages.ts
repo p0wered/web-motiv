@@ -6,7 +6,7 @@ import { statusRefSchema } from './statuses.ts';
 
 export const stageNameSchema = z.string().trim().min(1, 'Укажите название').max(120);
 const descriptionSchema = z.string().trim().max(1000);
-/** Статус, который подзаказ получает при входе на этап; `null` — не меняется. */
+/** Статус, который подзаказ получает при входе на этап; `null` – не меняется. */
 const defaultStatusIdSchema = z.number().int().positive().nullable();
 
 export const createStageRequestSchema = z.strictObject({
@@ -45,7 +45,7 @@ export const stageSchema = z.object({
   updatedAt: z.iso.datetime(),
   /** Схемы, в которые входит этап. */
   templates: z.array(templateRefSchema),
-  /** Сколько заказов уже взяли этот этап в свой снимок — такой этап нельзя удалить. */
+  /** Сколько заказов уже взяли этот этап в свой снимок – такой этап нельзя удалить. */
   orderCount: z.number(),
 });
 

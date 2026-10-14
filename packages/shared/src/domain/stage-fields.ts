@@ -1,4 +1,4 @@
-// Схема полей этапа — общая для сервера (проверка значений) и конструктора этапов.
+// Схема полей этапа – общая для сервера (проверка значений) и конструктора этапов.
 import { z } from 'zod';
 
 export const STAGE_FIELD_TYPES = [
@@ -61,7 +61,7 @@ export const STAGE_FIELD_TYPE_LABELS: Record<StageFieldType, string> = {
   file: 'Файлы',
 };
 
-/** Что не так с набором полей (одинаковые названия и т. п.): номер поля и текст; пусто — всё хорошо. */
+/** Что не так с набором полей (одинаковые названия и т. п.): номер поля и текст; пусто – всё хорошо. */
 export function stageFieldsProblems(
   fields: readonly StageField[],
 ): { index: number; message: string }[] {

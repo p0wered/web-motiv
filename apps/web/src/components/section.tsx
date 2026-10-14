@@ -4,11 +4,11 @@ import { CARD, cx } from './ui.tsx';
 
 interface SectionProps {
   title: string;
-  /** Пояснение под заголовком, над блоком — мелким серым текстом. */
+  /** Пояснение под заголовком, над блоком – мелким серым текстом. */
   description?: ReactNode;
-  /** Справа от заголовка — например, состояние сохранения. */
+  /** Справа от заголовка – например, состояние сохранения. */
   aside?: ReactNode;
-  /** Под блоком — строка несохранённых изменений. */
+  /** Под блоком – строка несохранённых изменений. */
   bar?: ReactNode;
   children: ReactNode;
 }
@@ -17,7 +17,7 @@ interface SectionProps {
 export function Section({ title, description, aside, bar, children }: SectionProps) {
   const id = useId();
   return (
-    // tabIndex — чтобы строка сохранения могла вернуть фокус на раздел, когда сворачивается.
+    // tabIndex – чтобы строка сохранения могла вернуть фокус на раздел, когда сворачивается.
     <section aria-labelledby={id} tabIndex={-1} className="flex flex-col gap-2 outline-none">
       <div className="flex items-end justify-between gap-3 px-1">
         <div className="min-w-0 flex-1">
@@ -39,16 +39,16 @@ export function Section({ title, description, aside, bar, children }: SectionPro
 const SAVED_VISIBLE_MS = 2500;
 
 interface SaveStatusProps {
-  /** Время последнего успешного сохранения — надпись показывается после каждого нового. */
+  /** Время последнего успешного сохранения – надпись показывается после каждого нового. */
   savedAt: number | null;
   label?: string;
-  /** Идёт сохранение — «Сохранение…» вместо «Сохранено». */
+  /** Идёт сохранение – «Сохранение…» вместо «Сохранено». */
   pending?: boolean;
 }
 
 /**
  * Состояние сохранения справа от заголовка раздела: «Сохранение…», пока идёт запрос
- * (только если он дольше 150 мс — быстрый не мелькает), потом «Сохранено», которое гаснет.
+ * (только если он дольше 150 мс – быстрый не мелькает), потом «Сохранено», которое гаснет.
  */
 export function SaveStatus({ savedAt, label = 'Сохранено', pending = false }: SaveStatusProps) {
   // Какое сохранение уже погасло: надпись видна, пока это не текущее.

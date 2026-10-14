@@ -163,7 +163,7 @@ describe('этапы', () => {
     expect((await t.app.inject({ method: 'DELETE', url, headers: boss })).statusCode).toBe(204);
   });
 
-  it('исполнители — роли и конкретные сотрудники; статус по умолчанию — из справочника', async () => {
+  it('исполнители – роли и конкретные сотрудники; статус по умолчанию – из справочника', async () => {
     const { t, boss } = await setup();
     const sklad = await addUser(t, { login: 'sklad', roles: ['Склад'] });
     const status = (

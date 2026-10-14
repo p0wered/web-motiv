@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Notice } from '../../components/ui.tsx';
 
-/** Подложка документа внутри теневого дерева: страницы — на фоне карточки, без серой рамки. */
+/** Подложка документа внутри теневого дерева: страницы – на фоне карточки, без серой рамки. */
 const BASE_CSS = `
   :host { display: block; }
   .docx-wrapper { background: transparent !important; padding: 0 !important; }
@@ -12,7 +12,7 @@ const BASE_CSS = `
 /**
  * Просмотр DOCX в браузере (docx-preview, отдельный чанк). Документ рисуется в Shadow DOM: его
  * стили не задевают интерфейс, а сам он не видит страницу. Стили документа подключаются как
- * конструируемая таблица стилей, а не <style> — строгий CSP страницы не ослабляется.
+ * конструируемая таблица стилей, а не <style> – строгий CSP страницы не ослабляется.
  */
 export function DocxView({ url }: { url: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -60,7 +60,7 @@ export function DocxView({ url }: { url: string }) {
         </p>
       )}
       {state === 'error' && (
-        <Notice tone="error">Документ не удалось показать — скачайте его.</Notice>
+        <Notice tone="error">Документ не удалось показать – скачайте его.</Notice>
       )}
       <div ref={hostRef} />
     </div>

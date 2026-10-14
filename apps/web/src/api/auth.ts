@@ -11,7 +11,7 @@ import { apiRequest, isApiError } from './client.ts';
 
 export const meKey = ['me'] as const;
 
-/** Кто вошёл; `null` — никто (сессии нет или она истекла). */
+/** Кто вошёл; `null` – никто (сессии нет или она истекла). */
 export function useMe() {
   return useQuery({
     queryKey: meKey,

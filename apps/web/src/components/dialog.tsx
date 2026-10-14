@@ -10,7 +10,7 @@ interface DialogProps {
   children?: ReactNode;
   /** Кнопки справа внизу. */
   actions: ReactNode;
-  /** `lg` — просмотр документа: почти на весь экран. */
+  /** `lg` – просмотр документа: почти на весь экран. */
   size?: 'md' | 'lg';
 }
 
@@ -82,7 +82,7 @@ interface ConfirmDialogProps {
   title: string;
   description?: ReactNode;
   confirmLabel: string;
-  /** `danger` — необратимое или опасное действие. */
+  /** `danger` – необратимое или опасное действие. */
   tone?: 'primary' | 'danger';
   pending?: boolean;
   error?: string | undefined;

@@ -15,12 +15,12 @@ interface TableProps<T> {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string | number;
-  /** Строка — ссылка на карточку записи. */
+  /** Строка – ссылка на карточку записи. */
   rowHref?: (row: T) => string;
 }
 
 /**
- * Таблица в блоке — как в WebPricer: шапка — скруглённая серая плашка, строки разделены
+ * Таблица в блоке – как в WebPricer: шапка – скруглённая серая плашка, строки разделены
  * линиями с отступами по краям, без сетки колонок.
  */
 export function Table<T>({ label, columns, rows, rowKey, rowHref }: TableProps<T>) {

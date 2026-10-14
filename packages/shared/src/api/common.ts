@@ -10,7 +10,7 @@ export const userRefSchema = z.object({ id: z.number(), login: z.string(), fullN
 export type RoleRef = z.infer<typeof roleRefSchema>;
 export type UserRef = z.infer<typeof userRefSchema>;
 
-/** Исполнители этапа в ответах — с названиями ролей и ФИО. */
+/** Исполнители этапа в ответах – с названиями ролей и ФИО. */
 export const executorsViewSchema = z.object({
   responsible: z.boolean(),
   roles: z.array(roleRefSchema),

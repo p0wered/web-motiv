@@ -1,5 +1,5 @@
-// Сортировка перетаскиванием (dnd-kit): мышью — за ручку, с клавиатуры — пробел на ручке,
-// стрелки, пробел ещё раз (Esc — отмена).
+// Сортировка перетаскиванием (dnd-kit): мышью – за ручку, с клавиатуры – пробел на ручке,
+// стрелки, пробел ещё раз (Esc – отмена).
 import {
   closestCorners,
   DndContext,
@@ -26,7 +26,7 @@ import { cx } from './ui.tsx';
 const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 const ANNOUNCEMENTS = {
-  onDragStart: () => 'Элемент взят. Стрелки — переместить, пробел — оставить здесь, Esc — отмена.',
+  onDragStart: () => 'Элемент взят. Стрелки – переместить, пробел – оставить здесь, Esc – отмена.',
   onDragOver: () => '',
   onDragEnd: () => 'Элемент перемещён.',
   onDragCancel: () => 'Перемещение отменено.',
@@ -42,7 +42,7 @@ interface SortableListProps<T> {
   getId: (item: T) => string;
   onReorder: (items: T[]) => void;
   disabled?: boolean;
-  /** Каждый элемент — `<li>`: сюда — его содержимое, `handle` — для ручки перетаскивания. */
+  /** Каждый элемент – `<li>`: сюда – его содержимое, `handle` – для ручки перетаскивания. */
   children: (item: T, index: number, handle: DragHandle) => ReactNode;
   itemClassName?: (dragging: boolean, index: number) => string;
   className?: string;
@@ -132,7 +132,7 @@ function SortableItem({
   );
 }
 
-/** Ручка перетаскивания — кнопка, чтобы до неё можно было дойти с клавиатуры. */
+/** Ручка перетаскивания – кнопка, чтобы до неё можно было дойти с клавиатуры. */
 export function GripHandle({ handle, label }: { handle: DragHandle; label: string }) {
   return (
     <button

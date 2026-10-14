@@ -57,7 +57,7 @@ describe('вход', () => {
     expect(wrongPassword.json()).toEqual(unknownLogin.json());
   });
 
-  it('после 5 ошибок по логину — пауза, другие логины с того же IP входят', async () => {
+  it('после 5 ошибок по логину – пауза, другие логины с того же IP входят', async () => {
     const t = await createTestApp();
     await addUser(t, { login: 'ivanov' });
     await addUser(t, { login: 'petrov' });
@@ -87,7 +87,7 @@ describe('вход', () => {
     expect(response.cookies).toHaveLength(0);
   });
 
-  it('без cookie — 401, с испорченной — 401', async () => {
+  it('без cookie – 401, с испорченной – 401', async () => {
     const t = await createTestApp();
     expect((await t.app.inject({ url: '/api/auth/me' })).statusCode).toBe(401);
     const response = await t.app.inject({

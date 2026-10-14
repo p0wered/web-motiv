@@ -17,7 +17,7 @@ const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digi
 
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
-/** «сегодня в 10:15», «вчера в 18:02», «3 окт., 09:00», с годом — если не текущий. */
+/** «сегодня в 10:15», «вчера в 18:02», «3 окт., 09:00», с годом – если не текущий. */
 export function formatDateTime(iso: string, now = new Date()): string {
   const date = new Date(iso);
   const days = Math.round((startOfDay(now).getTime() - startOfDay(date).getTime()) / 86_400_000);
@@ -26,7 +26,7 @@ export function formatDateTime(iso: string, now = new Date()): string {
   return (date.getFullYear() === now.getFullYear() ? dateTime : dateTimeWithYear).format(date);
 }
 
-/** «Chrome, Windows» из User-Agent — чтобы сотрудник узнал свой сеанс. */
+/** «Chrome, Windows» из User-Agent – чтобы сотрудник узнал свой сеанс. */
 export function describeUserAgent(userAgent: string | null): string {
   if (!userAgent) return 'Неизвестное устройство';
   const browser = /YaBrowser/.test(userAgent)
@@ -93,7 +93,7 @@ export function formatNumber(value: number): string {
   return number.format(value);
 }
 
-/** «12 500,00 ₽», «1 200,50 $» — по коду валюты; незнакомый код — после суммы. */
+/** «12 500,00 ₽», «1 200,50 $» – по коду валюты; незнакомый код – после суммы. */
 export function formatMoney(amount: number, code: string): string {
   try {
     return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: code }).format(amount);
@@ -102,7 +102,7 @@ export function formatMoney(amount: number, code: string): string {
   }
 }
 
-/** Сумма из поля ввода: пробелы и запятая допустимы; `null` — не число. */
+/** Сумма из поля ввода: пробелы и запятая допустимы; `null` – не число. */
 export function parseAmount(raw: string): number | null {
   const value = Number(raw.replace(/[\s\u00a0]/g, '').replace(',', '.'));
   return raw.trim() !== '' && Number.isFinite(value) ? value : null;

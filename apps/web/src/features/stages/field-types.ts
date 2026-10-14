@@ -52,7 +52,7 @@ export function createField(type: StageFieldType): StageField {
   return withType({ id: newId(), type: 'text', label: '', required: false, hint: '' }, type);
 }
 
-/** Смена типа: название, обязательность и подсказка остаются, особые настройки — по типу. */
+/** Смена типа: название, обязательность и подсказка остаются, особые настройки – по типу. */
 export function withType(field: StageField, type: StageFieldType): StageField {
   const base = { id: field.id, label: field.label, required: field.required, hint: field.hint };
   switch (type) {

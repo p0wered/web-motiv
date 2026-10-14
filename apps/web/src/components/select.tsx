@@ -30,7 +30,7 @@ export function TriggerChevron() {
   );
 }
 
-/** Enter и пробел обрабатываются в keydown; без этого кнопка ещё и «кликнет» (в Firefox — на keyup). */
+/** Enter и пробел обрабатываются в keydown; без этого кнопка ещё и «кликнет» (в Firefox – на keyup). */
 export function preventSpaceClick(event: KeyboardEvent) {
   if (event.key === ' ') event.preventDefault();
 }
@@ -50,7 +50,7 @@ interface SelectProps<T extends string> {
   value: T;
   options: readonly SelectOption<T>[];
   onChange: (value: T) => void;
-  /** Больше одной колонки — сетка (числа месяца): стрелки вверх/вниз ходят по строкам. */
+  /** Больше одной колонки – сетка (числа месяца): стрелки вверх/вниз ходят по строкам. */
   columns?: number;
   'aria-describedby'?: string | undefined;
   'aria-invalid'?: boolean;
@@ -95,7 +95,7 @@ export function Select<T extends string>({
     popover.hide();
   };
 
-  // Открытие — выбранный пункт по центру списка; дальше — просто держим активный в видимой части.
+  // Открытие – выбранный пункт по центру списка; дальше – просто держим активный в видимой части.
   useLayoutEffect(() => {
     const list = listRef.current;
     const item = list?.querySelector<HTMLElement>(`#${CSS.escape(optionId(selectedIndex))}`);
@@ -116,8 +116,8 @@ export function Select<T extends string>({
     state.text = now - state.at > TYPEAHEAD_RESET_MS ? key : state.text + key;
     state.at = now;
     const typed = state.text.toLocaleLowerCase('ru');
-    // Одна буква (или одна и та же подряд) — следующий пункт на неё после текущего,
-    // разные буквы — первый пункт с таким началом.
+    // Одна буква (или одна и та же подряд) – следующий пункт на неё после текущего,
+    // разные буквы – первый пункт с таким началом.
     const cycling = [...typed].every((char) => char === typed[0]);
     const text = cycling ? typed.slice(0, 1) : typed;
     const from = popover.open ? active : selectedIndex;

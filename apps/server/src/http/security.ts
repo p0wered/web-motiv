@@ -1,4 +1,4 @@
-// Заголовки безопасности и защита от CSRF — для всех ответов приложения (PLAN.md §7.3).
+// Заголовки безопасности и защита от CSRF – для всех ответов приложения (PLAN.md §7.3).
 import fastifyHelmet from '@fastify/helmet';
 import { CSRF_HEADER, CSRF_HEADER_VALUE } from '@webmotiv/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -16,8 +16,8 @@ const PERMISSIONS_POLICY = [
 
 export async function registerSecurity(app: FastifyInstance): Promise<void> {
   await app.register(fastifyHelmet, {
-    // Всё своё: скрипты, стили и шрифты — только с нашего адреса, без встроенных скриптов
-    // (тема до отрисовки — отдельный файл theme-init.js), без фреймов и плагинов.
+    // Всё своё: скрипты, стили и шрифты – только с нашего адреса, без встроенных скриптов
+    // (тема до отрисовки – отдельный файл theme-init.js), без фреймов и плагинов.
     contentSecurityPolicy: {
       useDefaults: false,
       directives: {
@@ -43,8 +43,8 @@ export async function registerSecurity(app: FastifyInstance): Promise<void> {
     reply.header('permissions-policy', PERMISSIONS_POLICY);
   });
 
-  // Изменяющие запросы к API — только со своей страницы: свой заголовок (чужой сайт не может
-  // его выставить без CORS) и, если браузер прислал Sec-Fetch-Site, — `same-origin`.
+  // Изменяющие запросы к API – только со своей страницы: свой заголовок (чужой сайт не может
+  // его выставить без CORS) и, если браузер прислал Sec-Fetch-Site, – `same-origin`.
   app.addHook('onRequest', async (request, reply) => {
     if (SAFE_METHODS.has(request.method) || !isApi(request)) return;
     if (request.headers[CSRF_HEADER] !== CSRF_HEADER_VALUE || !fromOwnPage(request)) {

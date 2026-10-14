@@ -22,7 +22,7 @@ import { UsersPage } from '../features/users/users-page.tsx';
 import { AppShell } from './app-shell.tsx';
 import { RequirePermission, RequireSession } from './session.tsx';
 
-/** Список, новая запись и карточка — только с правом на этапы и схемы. */
+/** Список, новая запись и карточка – только с правом на этапы и схемы. */
 function catalogRoute(path: string, list: ReactNode, create: ReactNode, card: ReactNode) {
   const guard = (element: ReactNode) => (
     <RequirePermission permissions={['templates.manage']}>{element}</RequirePermission>

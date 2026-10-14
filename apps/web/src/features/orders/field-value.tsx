@@ -12,7 +12,7 @@ export function FieldValueText({
   value: StageFieldValue | undefined;
   users: DirectoryUser[];
 }) {
-  const empty = <span className="text-subtle">—</span>;
+  const empty = <span className="text-subtle">–</span>;
   if (value === undefined || value === null || value === '') {
     return field.type === 'checkbox' ? <No /> : empty;
   }

@@ -14,7 +14,7 @@ import { describeActor, describeEvent, isWarning } from './event-text.ts';
 
 type GroupFilter = EventGroup | 'all';
 
-/** Колонки строки события — общие для шапки и строк. */
+/** Колонки строки события – общие для шапки и строк. */
 const COLUMNS = 'sm:grid-cols-[150px_200px_1fr_auto]';
 
 const GROUP_OPTIONS: SelectOption<GroupFilter>[] = [
@@ -31,7 +31,7 @@ const GROUP_OPTIONS: SelectOption<GroupFilter>[] = [
 
 const PAGE_SIZE_KEY = 'webmotiv.audit.pageSize';
 
-/** Число строк — личная настройка: запоминается в браузере. */
+/** Число строк – личная настройка: запоминается в браузере. */
 function storedPageSize(): number {
   const stored = Number(readStored(PAGE_SIZE_KEY));
   return (EVENTS_PAGE_SIZES as readonly number[]).includes(stored) ? stored : EVENTS_PAGE_SIZE;
@@ -41,7 +41,7 @@ const isGroup = (value: string | null): value is EventGroup =>
   (EVENT_GROUPS as readonly (string | null)[]).includes(value);
 
 export function AuditPage() {
-  // Фильтр и страница — в адресе: работают «назад», обновление страницы и ссылка коллеге.
+  // Фильтр и страница – в адресе: работают «назад», обновление страницы и ссылка коллеге.
   const [params, setParams] = useSearchParams();
   const groupParam = params.get('group');
   const group: GroupFilter = isGroup(groupParam) ? groupParam : 'all';
@@ -69,14 +69,14 @@ export function AuditPage() {
     document.querySelector('main')?.scrollTo({ top: 0 });
   };
 
-  // Та же верхняя строка остаётся на экране — меняется только номер страницы.
+  // Та же верхняя строка остаётся на экране – меняется только номер страницы.
   const changePageSize = (next: number) => {
     writeStored(PAGE_SIZE_KEY, next === EVENTS_PAGE_SIZE ? null : String(next));
     setPageSize(next);
     go({ page: pageForSize(page, pageSize, next) });
   };
 
-  // Страницы с таким номером уже нет (событий стало меньше по фильтру) — на последнюю.
+  // Страницы с таким номером уже нет (событий стало меньше по фильтру) – на последнюю.
   const outOfRange = events.data !== undefined && !events.isPlaceholderData && page > pageCount;
   useEffect(() => {
     if (outOfRange)

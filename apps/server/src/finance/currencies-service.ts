@@ -1,4 +1,4 @@
-// Валюты финансовых записей (REWORK.md §4.8). На чистой установке — только рубль.
+// Валюты финансовых записей (REWORK.md §4.8). На чистой установке – только рубль.
 import {
   type createCurrencyRequestSchema,
   type Currency,
@@ -17,7 +17,7 @@ import type { Actor } from '../users/users-service.ts';
 type CreateCurrencyInput = z.output<typeof createCurrencyRequestSchema>;
 type UpdateCurrencyInput = z.output<typeof updateCurrencyRequestSchema>;
 
-/** Рубль — если валют ещё нет совсем (при запуске сервера). */
+/** Рубль – если валют ещё нет совсем (при запуске сервера). */
 export function ensureDefaultCurrency(db: AppDb): void {
   if ((db.select({ count: count() }).from(currencies).get()?.count ?? 0) > 0) return;
   const now = new Date();
@@ -127,7 +127,7 @@ export class CurrenciesService {
       }
       if (input.name === undefined || input.name === current.name) return;
       if (current.archivedAt !== null) {
-        throw new HttpError(409, 'Валюта в архиве — чтобы изменить её, сначала восстановите.');
+        throw new HttpError(409, 'Валюта в архиве – чтобы изменить её, сначала восстановите.');
       }
       tx.update(currencies)
         .set({ name: input.name, updatedAt: now })
@@ -149,7 +149,7 @@ export class CurrenciesService {
   delete(id: number, actor: Actor): void {
     const currency = this.get(id);
     if (currency.usage > 0) {
-      throw new HttpError(409, 'В этой валюте уже есть записи — её можно только убрать в архив.');
+      throw new HttpError(409, 'В этой валюте уже есть записи – её можно только убрать в архив.');
     }
     if (!currency.archived && this.list().filter((item) => !item.archived).length <= 1) {
       throw new HttpError(409, 'Нужна хотя бы одна действующая валюта.');

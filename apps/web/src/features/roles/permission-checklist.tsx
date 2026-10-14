@@ -25,7 +25,7 @@ export function PermissionChecklist({ value, onChange }: PermissionChecklistProp
           description={
             me.permissions.includes(permission)
               ? PERMISSION_DESCRIPTIONS[permission]
-              : `${PERMISSION_DESCRIPTIONS[permission]} У вас этого права нет — выдать его нельзя.`
+              : `${PERMISSION_DESCRIPTIONS[permission]} У вас этого права нет – выдать его нельзя.`
           }
         />
       ))}

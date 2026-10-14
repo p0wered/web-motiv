@@ -35,7 +35,7 @@ const barError = (error: Error | null) =>
 const formErrors = (error: Error | null) => (isApiError(error, 422) ? error.fields : {});
 
 const STAGES_DESCRIPTION =
-  'По порядку — как обычно идёт заказ. Где путь разветвляется, укажите, куда можно перейти дальше';
+  'По порядку – как обычно идёт заказ. Где путь разветвляется, укажите, куда можно перейти дальше';
 
 interface Info {
   name: string;
@@ -206,7 +206,7 @@ function StagesSection({ template, library }: { template: Template; library: Sta
         title="Этапы"
         description={
           template.orderCount > 0
-            ? `${STAGES_DESCRIPTION}. Правки действуют на новые заказы — в ${template.orderCount} ${plural(template.orderCount, ['созданном', 'созданных', 'созданных'])} останется прежняя схема`
+            ? `${STAGES_DESCRIPTION}. Правки действуют на новые заказы – в ${template.orderCount} ${plural(template.orderCount, ['созданном', 'созданных', 'созданных'])} останется прежняя схема`
             : STAGES_DESCRIPTION
         }
         aside={<SaveStatus savedAt={savedAt} pending={update.isPending} />}
@@ -243,7 +243,7 @@ function TemplateArchive({ template }: { template: Template }) {
       archiveBlocked={null}
       deleteBlocked={
         template.orderCount > 0
-          ? 'По схеме уже есть заказы, поэтому удалить её нельзя — только отправить в архив.'
+          ? 'По схеме уже есть заказы, поэтому удалить её нельзя – только отправить в архив.'
           : null
       }
       onArchive={(archived) => update.mutate({ archived })}
@@ -271,7 +271,7 @@ export function TemplatePage() {
         <LoadError error={templates.error} onRetry={() => void templates.refetch()} />
       )}
       {templates.data && !template && (
-        <Notice tone="error">Схема не найдена — возможно, её удалили.</Notice>
+        <Notice tone="error">Схема не найдена – возможно, её удалили.</Notice>
       )}
       {template && (
         <div key={String(template.archived)} className="flex flex-col gap-8">

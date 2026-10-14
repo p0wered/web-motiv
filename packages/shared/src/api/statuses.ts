@@ -3,7 +3,7 @@ import { STATUS_COLORS } from '../domain/statuses.ts';
 
 const nameSchema = z.string().trim().min(1, 'Укажите название').max(60);
 
-/** Статус кратко — в заказах, списках и этапах. */
+/** Статус кратко – в заказах, списках и этапах. */
 export const statusRefSchema = z.object({
   id: z.number(),
   name: z.string(),
@@ -14,7 +14,7 @@ export const statusSchema = statusRefSchema.extend({
   /** Встроенный «Отменён»: ставится при отмене, не удаляется и не уходит в архив. */
   system: z.boolean(),
   archived: z.boolean(),
-  /** Где используется (подзаказы и этапы со статусом по умолчанию) — такой не удалить. */
+  /** Где используется (подзаказы и этапы со статусом по умолчанию) – такой не удалить. */
   usage: z.number(),
 });
 

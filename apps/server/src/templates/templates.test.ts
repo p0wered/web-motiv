@@ -24,7 +24,7 @@ async function patch(t: TestApp, headers: Record<string, string>, id: number, pa
 }
 
 describe('схемы', () => {
-  it('создание: этапы в заданном порядке, по умолчанию — друг за другом', async () => {
+  it('создание: этапы в заданном порядке, по умолчанию – друг за другом', async () => {
     const { t, boss, ids } = await setup();
     const response = await createTemplate(t, boss, 'Под поставку', [
       ids.priem,
@@ -60,7 +60,7 @@ describe('схемы', () => {
     });
   });
 
-  it('схема без выхода или с недостижимым этапом — ошибка формы', async () => {
+  it('схема без выхода или с недостижимым этапом – ошибка формы', async () => {
     const { t, boss, ids } = await setup();
     const unreachable = await createTemplate(t, boss, 'Обрыв', [
       { stageId: ids.priem, next: [], toArchive: true },
@@ -78,7 +78,7 @@ describe('схемы', () => {
     expect(alien.json().fields.stages).toBe('«Приём» ведёт на этап не из этой схемы');
   });
 
-  it('без этапов и с повтором этапа — ошибка формы', async () => {
+  it('без этапов и с повтором этапа – ошибка формы', async () => {
     const { t, boss, ids } = await setup();
     expect((await createTemplate(t, boss, 'Пустой', [])).json().fields.stages).toBe(
       'Добавьте хотя бы один этап',
@@ -129,7 +129,7 @@ describe('схемы', () => {
     const { t, boss, ids } = await setup();
     const template = (await createTemplate(t, boss, 'Заказ', [ids.priem, ids.schet])).json();
     await patch(t, boss, template.id, { archived: true });
-    // Схема в архиве — этап можно архивировать.
+    // Схема в архиве – этап можно архивировать.
     const stageArchived = await t.app.inject({
       method: 'PATCH',
       url: `/api/stages/${ids.schet}`,

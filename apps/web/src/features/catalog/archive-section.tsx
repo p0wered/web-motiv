@@ -6,15 +6,15 @@ import { Section } from '../../components/section.tsx';
 import { Notice } from '../../components/ui.tsx';
 
 interface ArchiveSectionProps {
-  /** «этап», «схему» (винительный падеж) — в текстах кнопок и подтверждений. */
+  /** «этап», «схему» (винительный падеж) – в текстах кнопок и подтверждений. */
   noun: string;
   /** Женский род: «Архивную схему», «не использовалась». */
   feminine?: boolean;
   name: string;
   archived: boolean;
-  /** Почему нельзя в архив; `null` — можно. */
+  /** Почему нельзя в архив; `null` – можно. */
   archiveBlocked: string | null;
-  /** Почему нельзя удалить; `null` — можно. */
+  /** Почему нельзя удалить; `null` – можно. */
   deleteBlocked: string | null;
   onArchive: (archived: boolean) => void;
   onDelete: () => void;
@@ -32,7 +32,7 @@ function ActionRow({ text, action }: { text: ReactNode; action: ReactNode }) {
 }
 
 /**
- * Архив и удаление этапа или схемы (PLAN.md §3.5): использованное только архивируется —
+ * Архив и удаление этапа или схемы (PLAN.md §3.5): использованное только архивируется –
  * из библиотеки уходит, но заказы и история его помнят.
  */
 export function ArchiveSection({
@@ -77,7 +77,7 @@ export function ArchiveSection({
         <ActionRow
           text={
             deleteBlocked ??
-            `Ещё нигде не ${feminine ? 'использовалась' : 'использовался'} — можно удалить совсем.`
+            `Ещё нигде не ${feminine ? 'использовалась' : 'использовался'} – можно удалить совсем.`
           }
           action={
             <Button

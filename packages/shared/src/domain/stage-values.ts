@@ -13,7 +13,7 @@ function validDate(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
-/** Что не так со значением поля; `null` — подходит (пустое тоже подходит — это черновик). */
+/** Что не так со значением поля; `null` – подходит (пустое тоже подходит – это черновик). */
 export function stageValueProblem(field: StageField, value: StageFieldValue): string | null {
   if (value === null || value === '') return null;
   switch (field.type) {
@@ -42,7 +42,7 @@ export function stageValueProblem(field: StageField, value: StageFieldValue): st
   }
 }
 
-/** Заполнено ли поле: у флажка — отмечен, у файлов — есть хотя бы один. */
+/** Заполнено ли поле: у флажка – отмечен, у файлов – есть хотя бы один. */
 export function isFieldFilled(field: StageField, values: StageValues, fileCount: number): boolean {
   if (field.type === 'file') return fileCount > 0;
   const value = values[field.id];

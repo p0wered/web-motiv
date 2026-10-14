@@ -23,7 +23,7 @@ export function InfoRow({ label, children }: { label: string; children: ReactNod
   );
 }
 
-/** Шапка заказа и статус выбранного подзаказа; действия — в меню над карточкой. */
+/** Шапка заказа и статус выбранного подзаказа; действия – в меню над карточкой. */
 export function OrderInfo({ order, sub }: { order: Order; sub: SubOrder }) {
   const several = order.subOrders.length > 1;
   const parent = order.subOrders.find((item) => item.id === sub.parentId);

@@ -6,8 +6,8 @@ const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
 
 /**
- * Каким прокси верить в X-Forwarded-For: `false` — никаким (сервис открыт напрямую),
- * иначе — список адресов или подсетей через запятую. `true` («верить всем») не принимается:
+ * Каким прокси верить в X-Forwarded-For: `false` – никаким (сервис открыт напрямую),
+ * иначе – список адресов или подсетей через запятую. `true` («верить всем») не принимается:
  * при прямом доступе к порту заголовок подделывается, и лимит попыток входа по IP обходится.
  */
 const trustProxySchema = z
@@ -15,7 +15,7 @@ const trustProxySchema = z
   .transform((value) => value.trim())
   .pipe(
     z.string().refine((value) => value !== 'true', {
-      message: 'true не допускается — укажите адреса прокси, например 172.17.0.1 или 10.0.0.0/8',
+      message: 'true не допускается – укажите адреса прокси, например 172.17.0.1 или 10.0.0.0/8',
     }),
   )
   .transform((value): false | string[] => {
@@ -50,7 +50,7 @@ const envSchema = z.object({
   TRUST_PROXY: optional(trustProxySchema),
   WEB_DIST_DIR: optional(z.string()),
   DATA_DIR: optional(z.string()),
-  // Сессия: тайм-аут бездействия (минуты) и абсолютный срок (часы) — вход раз в рабочий день.
+  // Сессия: тайм-аут бездействия (минуты) и абсолютный срок (часы) – вход раз в рабочий день.
   SESSION_IDLE_MINUTES: optional(
     z.coerce
       .number()
@@ -65,7 +65,7 @@ const envSchema = z.object({
       .min(1)
       .max(24 * 30),
   ),
-  // auto — флаг Secure у cookie, если запрос пришёл по HTTPS (за прокси — по X-Forwarded-Proto).
+  // auto – флаг Secure у cookie, если запрос пришёл по HTTPS (за прокси – по X-Forwarded-Proto).
   COOKIE_SECURE: optional(z.enum(['auto', 'true', 'false'])),
   // Резервные копии: каталог (по умолчанию data/backups), время, сколько хранить.
   BACKUP_DIR: optional(z.string()),
@@ -74,7 +74,7 @@ const envSchema = z.object({
   // Первый администратор, если сотрудников ещё нет; при первом входе пароль нужно сменить.
   INITIAL_ADMIN_LOGIN: optional(z.string()),
   INITIAL_ADMIN_PASSWORD: optional(z.string()),
-  // ДЕМО-TIMEWEB: пустая база при запуске заполняется демо-данными с этим паролем — для показа
+  // ДЕМО-TIMEWEB: пустая база при запуске заполняется демо-данными с этим паролем – для показа
   // на Timeweb App Platform, где нет консоли для `seed-demo`. Убрать до релиза.
   DEMO_PASSWORD: optional(z.string()),
 });
@@ -83,7 +83,7 @@ export interface AppConfig {
   host: string;
   port: number;
   logLevel: string;
-  /** Адреса доверенных прокси; `false` — X-Forwarded-* игнорируются. */
+  /** Адреса доверенных прокси; `false` – X-Forwarded-* игнорируются. */
   trustProxy: false | string[];
   /** Каталог собранного фронта; если его нет, сервер отдаёт только API. */
   webDistDir: string;
@@ -93,7 +93,7 @@ export interface AppConfig {
   cookieSecure: 'auto' | boolean;
   backup: {
     dir: string;
-    /** Местное время ночной копии; `null` — по расписанию не делать. */
+    /** Местное время ночной копии; `null` – по расписанию не делать. */
     time: { hours: number; minutes: number } | null;
     keep: number;
   };

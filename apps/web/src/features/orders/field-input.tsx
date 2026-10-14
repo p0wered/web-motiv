@@ -16,7 +16,7 @@ interface FieldInputProps {
 
 const labelOf = (field: StageField) => (field.required ? `${field.label} *` : field.label);
 
-/** Поле этапа для заполнения — по его типу. Файлы — отдельно (FileField). */
+/** Поле этапа для заполнения – по его типу. Файлы – отдельно (FileField). */
 export function FieldInput({ field, value, onChange, error, users }: FieldInputProps) {
   const hint = field.hint || undefined;
   const text = typeof value === 'string' ? value : '';
@@ -77,7 +77,7 @@ export function FieldInput({ field, value, onChange, error, users }: FieldInputP
                 id={id}
                 value={text}
                 options={[
-                  { value: '', label: '—' },
+                  { value: '', label: '–' },
                   ...field.options.map((option) => ({ value: option.id, label: option.label })),
                 ]}
                 onChange={onChange}
@@ -86,14 +86,14 @@ export function FieldInput({ field, value, onChange, error, users }: FieldInputP
               />
             );
           case 'user': {
-            // Заблокированного, если он уже выбран, оставляем в списке — иначе значение пропадёт.
+            // Заблокированного, если он уже выбран, оставляем в списке – иначе значение пропадёт.
             const options = users.filter((user) => user.isActive || String(user.id) === text);
             return (
               <Select
                 id={id}
                 value={text}
                 options={[
-                  { value: '', label: '—' },
+                  { value: '', label: '–' },
                   ...options.map((user) => ({ value: String(user.id), label: user.fullName })),
                 ]}
                 onChange={onChange}

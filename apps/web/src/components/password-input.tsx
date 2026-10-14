@@ -2,7 +2,7 @@ import { forwardRef, type InputHTMLAttributes, type Ref, useId, useRef, useState
 import { TextInput } from './input.tsx';
 import { cx } from './ui.tsx';
 
-// Контур и зрачок — как у lucide Eye, черта — как у EyeOff.
+// Контур и зрачок – как у lucide Eye, черта – как у EyeOff.
 const EYE_OUTLINE =
   'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0';
 const SLASH = 'm2 2 20 20';
@@ -15,7 +15,7 @@ const BLINK: Keyframe[] = [
 
 /**
  * Глаз, который перечёркивается: черта прорисовывается по диагонали и маской
- * вырезает под собой зазор в контуре. Анимация — в `.eye-slash` (index.css).
+ * вырезает под собой зазор в контуре. Анимация – в `.eye-slash` (index.css).
  */
 function EyeIcon({ slashed, eyeRef }: { slashed: boolean; eyeRef: Ref<SVGGElement> }) {
   // В id от useId бывают символы, которые ломают url(#…).
@@ -49,7 +49,7 @@ function EyeIcon({ slashed, eyeRef }: { slashed: boolean; eyeRef: Ref<SVGGElemen
 }
 
 /**
- * Поле пароля с кнопкой «показать/скрыть». Кнопка стоит между полем и подписью Field —
+ * Поле пароля с кнопкой «показать/скрыть». Кнопка стоит между полем и подписью Field –
  * `peer-*` работает через `~`, так что плавающая подпись не ломается.
  */
 export const PasswordInput = forwardRef<
@@ -62,7 +62,7 @@ export const PasswordInput = forwardRef<
 
   const toggle = () => {
     setVisible((v) => !v);
-    // Моргание — разовая реакция на нажатие, а не состояние, поэтому через Web Animations.
+    // Моргание – разовая реакция на нажатие, а не состояние, поэтому через Web Animations.
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       eyeRef.current?.animate(BLINK, { duration: 150, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' });
     }

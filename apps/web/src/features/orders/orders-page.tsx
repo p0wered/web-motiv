@@ -7,12 +7,11 @@ import { useStatuses } from '../../api/statuses.ts';
 import { useTemplates } from '../../api/templates.ts';
 import { useCan, useCurrentUser } from '../../app/session.tsx';
 import { buttonClasses } from '../../components/button.tsx';
-import { FILTER_PILL, FilterSelect, filterPillTone } from '../../components/filter-select.tsx';
+import { FilterSelect } from '../../components/filter-select.tsx';
 import { Page } from '../../components/page.tsx';
 import { Pagination } from '../../components/pagination.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { EmptyState, LoadError, Loading } from '../../components/status.tsx';
-import { cx } from '../../components/ui.tsx';
 import { shortName } from '../../lib/format.ts';
 import { OrdersTable, type SortState } from './orders-table.tsx';
 
@@ -39,8 +38,8 @@ function useDebounced(value: string, delay = 300): string {
 }
 
 /**
- * Заказы (REWORK.md §5.2): группы по заказу; сортировка и фильтр по этапу или статусу — строка
- * на подзаказ. Вид — в адресе (из черновика «назад» возвращает к черновикам).
+ * Заказы (REWORK.md §5.2): группы по заказу; сортировка и фильтр по этапу или статусу – строка
+ * на подзаказ. Вид – в адресе (из черновика «назад» возвращает к черновикам).
  */
 export function OrdersPage() {
   const me = useCurrentUser();
@@ -55,7 +54,6 @@ export function OrdersPage() {
     statusId: '',
     responsibleId: '',
     templateId: '',
-    mine: false,
   });
   const [sort, setSort] = useState<SortState>({ sort: 'created', dir: 'desc' });
   const [page, setPage] = useState(1);
@@ -68,7 +66,6 @@ export function OrdersPage() {
     dir: sort.dir,
     page,
     limit: PAGE_SIZE,
-    ...(filters.mine ? { mine: 'true' as const } : {}),
     ...(filters.stageId ? { stageId: Number(filters.stageId) } : {}),
     ...(filters.statusId ? { statusId: Number(filters.statusId) } : {}),
     ...(filters.responsibleId ? { responsibleId: Number(filters.responsibleId) } : {}),
@@ -79,13 +76,12 @@ export function OrdersPage() {
   const templates = useTemplates();
   const users = useDirectory();
 
-  // Новый фильтр или сортировка — снова с первой страницы.
+  // Новый фильтр или сортировка – снова с первой страницы.
   const change = <K extends keyof typeof filters>(key: K, value: (typeof filters)[K]) => {
     setFilters((current) => ({ ...current, [key]: value }));
     setPage(1);
   };
-  const filtered =
-    debounced !== '' || Object.values(filters).some((value) => value !== '' && value !== false);
+  const filtered = debounced !== '' || Object.values(filters).some((value) => value !== '');
   const data = query.data;
 
   return (
@@ -100,7 +96,7 @@ export function OrdersPage() {
         )
       }
     >
-      {/* Одна строка: поиск забирает свободное место, фильтры — таблетки шириной с подпись. */}
+      {/* Одна строка: поиск забирает свободное место, фильтры – таблетки шириной с подпись. */}
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
           label="Какие заказы показать"
@@ -180,15 +176,6 @@ export function OrdersPage() {
             ]}
           />
         )}
-        <button
-          type="button"
-          aria-pressed={filters.mine}
-          title="Заказы, в схеме которых есть ваш этап: пройденный, текущий или впереди"
-          onClick={() => change('mine', !filters.mine)}
-          className={cx(FILTER_PILL, filterPillTone(filters.mine))}
-        >
-          Мои этапы
-        </button>
       </div>
 
       {query.isPending && <Loading />}

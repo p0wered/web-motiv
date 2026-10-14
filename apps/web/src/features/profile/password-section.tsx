@@ -19,7 +19,7 @@ export function PasswordSection({ login }: { login: string }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    // Кнопка не блокируется во время сохранения — повторное нажатие просто игнорируем.
+    // Кнопка не блокируется во время сохранения – повторное нажатие просто игнорируем.
     if (change.isPending) return;
     change.mutate(form, {
       onSuccess: () => {

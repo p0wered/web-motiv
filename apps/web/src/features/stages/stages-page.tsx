@@ -62,7 +62,7 @@ const COLUMNS: Column<Stage>[] = [
     width: 'minmax(180px, 2fr)',
     cell: (stage) => (
       <span className="line-clamp-2 text-[13px] text-muted">
-        {stage.templates.map((template) => template.name).join(', ') || '—'}
+        {stage.templates.map((template) => template.name).join(', ') || '–'}
       </span>
     ),
   },

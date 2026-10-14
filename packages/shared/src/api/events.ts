@@ -89,7 +89,7 @@ export const eventsQuerySchema = z.strictObject({
 
 export const eventsResponseSchema = z.object({
   items: z.array(eventSchema),
-  /** Сколько всего событий по фильтру — для номеров страниц. */
+  /** Сколько всего событий по фильтру – для номеров страниц. */
   total: z.number(),
 });
 

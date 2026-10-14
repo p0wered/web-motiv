@@ -12,7 +12,7 @@ import { executorsLabel } from '../stages/executor-picker.tsx';
 interface StagePickerDialogProps {
   open: boolean;
   onClose: () => void;
-  /** Этапы, которые уже в схеме, — отмечены и не добавляются второй раз. */
+  /** Этапы, которые уже в схеме, – отмечены и не добавляются второй раз. */
   selected: number[];
   onAdd: (stage: Stage) => void;
 }
@@ -23,7 +23,7 @@ export function StagePickerDialog({ open, onClose, selected, onAdd }: StagePicke
   const [query, setQuery] = useState('');
   const { refetch } = stages;
 
-  // Этап могли только что создать в соседней вкладке — при открытии список перечитывается.
+  // Этап могли только что создать в соседней вкладке – при открытии список перечитывается.
   useEffect(() => {
     if (open) void refetch();
   }, [open, refetch]);
@@ -40,7 +40,7 @@ export function StagePickerDialog({ open, onClose, selected, onAdd }: StagePicke
       open={open}
       onClose={onClose}
       title="Добавить этапы"
-      description="Этап добавится в конец — порядок можно поменять перетаскиванием."
+      description="Этап добавится в конец – порядок можно поменять перетаскиванием."
       actions={
         <>
           <Link

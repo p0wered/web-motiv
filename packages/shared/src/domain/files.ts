@@ -6,7 +6,7 @@ export const FILES_PER_FIELD_LIMIT = 20;
 
 export interface AllowedFileType {
   mime: string;
-  /** Сигнатура начала файла; одна на несколько форматов (docx и xlsx — оба zip). */
+  /** Сигнатура начала файла; одна на несколько форматов (docx и xlsx – оба zip). */
   signature: 'pdf' | 'zip' | 'ole' | 'jpeg' | 'png';
   /** Браузер умеет показать сам (PDF, картинки). */
   inline: boolean;

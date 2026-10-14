@@ -1,4 +1,4 @@
-// Ночная копия: раз в сутки в заданное местное время (BACKUP_TIME, часовой пояс — TZ).
+// Ночная копия: раз в сутки в заданное местное время (BACKUP_TIME, часовой пояс – TZ).
 
 /** Через сколько миллисекунд наступит ближайшее `hours:minutes`. */
 export function msUntil(time: { hours: number; minutes: number }, now = new Date()): number {

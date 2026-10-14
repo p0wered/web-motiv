@@ -132,7 +132,7 @@ export function StageNewPage() {
                   : (barError(create.error) ?? errors.fields)
               }
               submitLabel="Создать этап"
-              message="Этап появится в библиотеке — его можно будет добавить в схемы"
+              message="Этап появится в библиотеке – его можно будет добавить в схемы"
               icon={Plus}
               onReset={() => navigate('/stages')}
             />
@@ -305,7 +305,7 @@ function FieldsSection({ stage }: { stage: Stage }) {
       { fields },
       {
         onSuccess: (updated) => {
-          // Сервер обрезает пробелы — поля должны совпасть с сохранёнными.
+          // Сервер обрезает пробелы – поля должны совпасть с сохранёнными.
           setFields(updated.fields);
           setSubmitted(false);
           setSavedAt(Date.now());
@@ -352,7 +352,7 @@ function UsageSection({ stage }: { stage: Stage }) {
   return (
     <Section
       title="Где используется"
-      description="Правки действуют на новые заказы — в уже созданных этап остаётся прежним"
+      description="Правки действуют на новые заказы – в уже созданных этап остаётся прежним"
     >
       <div className="flex flex-col gap-2 text-sm">
         {stage.templates.length === 0 ? (
@@ -400,7 +400,7 @@ function StageArchive({ stage }: { stage: Stage }) {
       }
       deleteBlocked={
         stage.templates.length > 0 || stage.orderCount > 0
-          ? 'Этап уже используется, поэтому удалить его нельзя — только отправить в архив.'
+          ? 'Этап уже используется, поэтому удалить его нельзя – только отправить в архив.'
           : null
       }
       onArchive={(archived) => update.mutate({ archived })}
@@ -426,12 +426,12 @@ export function StagePage() {
       {stages.isPending && <Loading />}
       {stages.isError && <LoadError error={stages.error} onRetry={() => void stages.refetch()} />}
       {stages.data && !stage && (
-        <Notice tone="error">Этап не найден — возможно, его удалили.</Notice>
+        <Notice tone="error">Этап не найден – возможно, его удалили.</Notice>
       )}
       {stage && (
         // key: архивирование и восстановление перечитывают формы с сервера.
         <div key={String(stage.archived)} className="flex flex-col gap-8">
-          {/* Архивный этап — только для чтения: fieldset выключает все поля и кнопки разом. */}
+          {/* Архивный этап – только для чтения: fieldset выключает все поля и кнопки разом. */}
           <fieldset disabled={stage.archived} className="flex min-w-0 flex-col gap-8">
             <InfoSection stage={stage} />
             <ExecutorSection stage={stage} />

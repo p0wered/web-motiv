@@ -12,7 +12,7 @@ import { CARD, cx, Notice } from '../components/ui.tsx';
 // на мгновение осталась бы без сотрудника.
 const CurrentUserContext = createContext<MeResponse | null>(null);
 
-/** Вошедший сотрудник — только внутри RequireSession. */
+/** Вошедший сотрудник – только внутри RequireSession. */
 export function useCurrentUser(): MeResponse {
   const me = useContext(CurrentUserContext);
   if (!me) throw new Error('useCurrentUser вне RequireSession');
@@ -34,8 +34,8 @@ function FullPageLoader() {
 }
 
 /**
- * Страницы только для вошедших: иначе — на вход, с возвратом туда, куда шли. Пока временный
- * пароль не сменён — только страница смены пароля (сервер всё равно не пустит дальше).
+ * Страницы только для вошедших: иначе – на вход, с возвратом туда, куда шли. Пока временный
+ * пароль не сменён – только страница смены пароля (сервер всё равно не пустит дальше).
  */
 export function RequireSession({ passwordChange = false }: { passwordChange?: boolean }) {
   const me = useMe();
@@ -66,7 +66,7 @@ export function RequireSession({ passwordChange = false }: { passwordChange?: bo
   );
 }
 
-/** Раздел только для сотрудников с правом; остальным — объяснение вместо пустой страницы. */
+/** Раздел только для сотрудников с правом; остальным – объяснение вместо пустой страницы. */
 export function RequirePermission({
   permissions,
   children,
@@ -79,7 +79,7 @@ export function RequirePermission({
   return (
     <Page title="Нет доступа">
       <div className={cx(CARD, 'px-6 py-14 text-center text-[13px] text-subtle')}>
-        У вашей роли нет прав на этот раздел. Если они нужны — обратитесь к администратору.
+        У вашей роли нет прав на этот раздел. Если они нужны – обратитесь к администратору.
       </div>
     </Page>
   );

@@ -9,29 +9,40 @@ export interface FilterOption {
 }
 
 interface FilterSelectProps {
-  /** «Этап», «Статус» — подпись таблетки, пока ничего не выбрано. */
+  /** «Этап», «Статус» – подпись таблетки, пока ничего не выбрано. */
   label: string;
   value: string;
-  /** Первый вариант — «все» (пустое значение): сбрасывает фильтр. */
+  /** Первый вариант – «все» (пустое значение): сбрасывает фильтр. */
   options: FilterOption[];
   onChange: (value: string) => void;
+  /** Внутри блока (белая карточка) – серый фон, а не белый, как на странице. */
+  onCard?: boolean;
 }
 
 /** Таблетка фильтра на странице списка: и кнопка, и выбранное значение. */
-export const FILTER_PILL =
+const FILTER_PILL =
   'flex h-9 max-w-64 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-[13px] ' +
   'whitespace-nowrap transition-colors duration-100 select-none';
 
-export const filterPillTone = (active: boolean) =>
+const filterPillTone = (active: boolean, onCard: boolean) =>
   active
     ? 'border-accent/40 bg-accent-soft text-accent-text hover:border-accent/60'
-    : 'border-transparent bg-surface text-muted hover:text-fg aria-expanded:text-fg';
+    : cx(
+        'border-transparent text-muted hover:text-fg aria-expanded:text-fg',
+        onCard ? 'bg-sunken' : 'bg-surface',
+      );
 
 /**
- * Фильтр списка: узкая кнопка с подписью («Этап ▾»), выбранное — в ней же («Этап: Счёт»).
- * Широкий только выпадающий список. Клавиатура — как у меню: стрелки, Home/End, Esc.
+ * Фильтр списка: узкая кнопка с подписью («Этап ▾»), выбранное – в ней же («Этап: Счёт»).
+ * Широкий только выпадающий список. Клавиатура – как у меню: стрелки, Home/End, Esc.
  */
-export function FilterSelect({ label, value, options, onChange }: FilterSelectProps) {
+export function FilterSelect({
+  label,
+  value,
+  options,
+  onChange,
+  onCard = false,
+}: FilterSelectProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const { open, placement, align, show, hide: close } = usePopover(triggerRef, menuRef);
@@ -97,7 +108,7 @@ export function FilterSelect({ label, value, options, onChange }: FilterSelectPr
             show();
           }
         }}
-        className={cx(FILTER_PILL, filterPillTone(selected !== undefined))}
+        className={cx(FILTER_PILL, filterPillTone(selected !== undefined, onCard))}
       >
         <span className="truncate">
           {label}

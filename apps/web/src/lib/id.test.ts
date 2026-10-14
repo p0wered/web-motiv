@@ -9,7 +9,7 @@ describe('newId', () => {
     delete (crypto as { randomUUID?: unknown }).randomUUID;
   });
 
-  it('без crypto.randomUUID (HTTP в локальной сети) — тоже UUID v4', () => {
+  it('без crypto.randomUUID (HTTP в локальной сети) – тоже UUID v4', () => {
     expect(original).toBeDefined();
     Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
     const ids = new Set(Array.from({ length: 100 }, newId));

@@ -32,7 +32,7 @@ const HELP = `Использование: webmotiv <команда>
   help                    Показать эту справку
 `;
 
-/** Действия из CLI в журнале — без сотрудника: их выполняет администратор сервера. */
+/** Действия из CLI в журнале – без сотрудника: их выполняет администратор сервера. */
 const CLI_ACTOR: Actor = { id: null, ip: null, permissions: 'all' };
 
 function openApp() {
@@ -68,9 +68,9 @@ async function createAdminCommand(): Promise<number> {
   try {
     console.log('Новый администратор WebMotiv: полные права на сотрудников, роли и настройки.');
     console.log(
-      `Пароль — не короче ${PASSWORD_MIN_LENGTH} символов; удобно взять фразу из нескольких слов.`,
+      `Пароль – не короче ${PASSWORD_MIN_LENGTH} символов; удобно взять фразу из нескольких слов.`,
     );
-    console.log('Вводимые символы пароля показываются звёздочками. Отменить — Ctrl+C.\n');
+    console.log('Вводимые символы пароля показываются звёздочками. Отменить – Ctrl+C.\n');
     const login = (await promptLine('Логин (латиница): ')).trim();
     const fullName = (await promptLine('ФИО: ')).trim();
     const password = await askNewPassword(login);
@@ -118,7 +118,7 @@ async function resetPasswordCommand(login: string | undefined): Promise<number> 
     console.log(`Временный пароль для «${user.login}»: ${temporaryPassword}`);
     console.log('При входе сотрудник задаст свой. Все его сеансы завершены.');
     if (!user.isActive) {
-      console.log('Учётная запись заблокирована — разблокируйте её в разделе «Сотрудники».');
+      console.log('Учётная запись заблокирована – разблокируйте её в разделе «Сотрудники».');
     }
     return 0;
   } catch (error) {
@@ -151,7 +151,7 @@ function usersCommand(): number {
           ?.roles.map((role) => role.name)
           .join(', ') || 'без ролей';
       const status = row.isActive ? '' : ' [заблокирован]';
-      console.log(`${row.login.padEnd(20)} ${row.fullName} — ${roles}${status}`);
+      console.log(`${row.login.padEnd(20)} ${row.fullName} – ${roles}${status}`);
     }
     return 0;
   } finally {
@@ -208,7 +208,7 @@ async function restoreCommand(args: string[]): Promise<number> {
       force: args.includes('--force'),
     });
     console.log(`Данные восстановлены из копии ${name} (файлов: ${result.files}).`);
-    console.log(`Прежние данные перенесены в ${result.aside} — удалите, когда убедитесь,`);
+    console.log(`Прежние данные перенесены в ${result.aside} – удалите, когда убедитесь,`);
     console.log('что всё в порядке. Запустите сервер.');
     return 0;
   } catch (error) {
@@ -227,7 +227,7 @@ async function seedDemoCommand(): Promise<number> {
     console.log(`Демо-данные созданы: ${result.orders} заказов, 2 схемы.\n`);
     console.log('Сотрудники (пароль у всех один):');
     for (const user of result.users) {
-      console.log(`  ${user.login.padEnd(10)} ${user.fullName} — ${user.role}`);
+      console.log(`  ${user.login.padEnd(10)} ${user.fullName} – ${user.role}`);
     }
     console.log(`\nПароль: ${result.password}`);
     return 0;

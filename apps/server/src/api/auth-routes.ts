@@ -30,9 +30,9 @@ export interface AuthRouteDeps {
   db: AppDb;
   hasher: PasswordHasher;
   sessions: SessionStore;
-  /** Попытки входа — по IP и логину. */
+  /** Попытки входа – по IP и логину. */
   loginLimiter: LoginLimiter;
-  /** Попытки ввести текущий пароль при его смене — по сотруднику. */
+  /** Попытки ввести текущий пароль при его смене – по сотруднику. */
   passwordLimiter: LoginLimiter;
   cookieSecure: CookieSecure;
 }
@@ -161,7 +161,7 @@ export function registerAuthRoutes(api: FastifyInstance, deps: AuthRouteDeps): v
       const user = db.select().from(users).where(eq(users.id, auth.user.id)).get();
       if (!user) throw notFound();
 
-      // Сразу после входа с временным паролем сотрудник его только что ввёл — не спрашиваем.
+      // Сразу после входа с временным паролем сотрудник его только что ввёл – не спрашиваем.
       if (!user.mustChangePassword) {
         const keys: LimiterKey[] = [{ kind: 'login', value: String(user.id) }];
         const retryAfter = passwordLimiter.retryAfterSeconds(keys);

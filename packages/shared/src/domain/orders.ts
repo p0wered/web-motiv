@@ -20,7 +20,7 @@ export const stageExecutorsSchema = z
 
 export type StageExecutors = z.output<typeof stageExecutorsSchema>;
 
-/** Сотрудник — исполнитель этапа (без обхода ответственного). */
+/** Сотрудник – исполнитель этапа (без обхода ответственного). */
 export function isStageExecutor(
   executors: StageExecutors,
   viewer: { id: number; roleIds: readonly number[] },
@@ -33,7 +33,7 @@ export function isStageExecutor(
   );
 }
 
-/** Заказ: черновик виден только автору; в работе — пока есть подзаказ не в архиве. */
+/** Заказ: черновик виден только автору; в работе – пока есть подзаказ не в архиве. */
 export const ORDER_STATES = ['draft', 'active', 'archived'] as const;
 export type OrderState = (typeof ORDER_STATES)[number];
 
@@ -51,7 +51,7 @@ export type SubOrderState = (typeof SUB_ORDER_STATES)[number];
 export const MOVE_KINDS = ['start', 'forward', 'return', 'cancel', 'unarchive'] as const;
 export type MoveKind = (typeof MOVE_KINDS)[number];
 
-/** Номер заказа: буквы и цифры — к нему приписываются буква выделения и номер хвоста. */
+/** Номер заказа: буквы и цифры – к нему приписываются буква выделения и номер хвоста. */
 export const orderNumberSchema = z
   .string()
   .trim()
@@ -68,11 +68,11 @@ export const splitLetterSchema = z
 
 export const TAIL_LIMIT = 99;
 
-/** Суффикс хвоста: к суффиксу родителя — дефис и две цифры (`-01`, `R-02`). */
+/** Суффикс хвоста: к суффиксу родителя – дефис и две цифры (`-01`, `R-02`). */
 export const tailSuffix = (parentSuffix: string, index: number) =>
   `${parentSuffix}-${String(index).padStart(2, '0')}`;
 
-/** Переход в истории подзаказа; `to = null` — архив, `from = null` — начало пути или из архива. */
+/** Переход в истории подзаказа; `to = null` – архив, `from = null` – начало пути или из архива. */
 export interface RouteMove {
   kind: MoveKind;
   fromStageId: number | null;
@@ -80,8 +80,8 @@ export interface RouteMove {
 }
 
 /**
- * Путь подзаказа «стопкой»: вперёд — кладём этап, возврат и возврат из архива — снимаем.
- * Последний — где подзаказ сейчас (`null` — в архиве), предпоследний — куда «Вернуть».
+ * Путь подзаказа «стопкой»: вперёд – кладём этап, возврат и возврат из архива – снимаем.
+ * Последний – где подзаказ сейчас (`null` – в архиве), предпоследний – куда «Вернуть».
  */
 export function routeStack(moves: readonly RouteMove[]): (number | null)[] {
   const stack: (number | null)[] = [];
@@ -92,7 +92,7 @@ export function routeStack(moves: readonly RouteMove[]): (number | null)[] {
   return stack;
 }
 
-/** Куда вернёт «Вернуть» (или откуда пришёл в архив) — этап перед текущим положением. */
+/** Куда вернёт «Вернуть» (или откуда пришёл в архив) – этап перед текущим положением. */
 export function previousStage(moves: readonly RouteMove[]): number | null {
   const stack = routeStack(moves);
   return stack.length >= 2 ? (stack[stack.length - 2] ?? null) : null;

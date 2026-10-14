@@ -26,7 +26,7 @@ export interface SchemeRow {
   transition: 'auto' | Transition;
 }
 
-/** Переход «по порядку»: на следующий этап списка, с последнего — в архив. */
+/** Переход «по порядку»: на следующий этап списка, с последнего – в архив. */
 function linear(rows: SchemeRow[], index: number): Transition {
   const following = rows[index + 1];
   return following
@@ -42,7 +42,7 @@ function resolved(rows: SchemeRow[], index: number): Transition {
   return !row || row.transition === 'auto' ? linear(rows, index) : row.transition;
 }
 
-/** Схема с сервера — в строки редактора: совпадающие с порядком переходы — «по порядку». */
+/** Схема с сервера – в строки редактора: совпадающие с порядком переходы – «по порядку». */
 export function rowsFromTemplate(stages: TemplateStage[]): SchemeRow[] {
   const rows: SchemeRow[] = stages.map((stage) => ({
     stageId: stage.id,
@@ -55,12 +55,12 @@ export function rowsFromTemplate(stages: TemplateStage[]): SchemeRow[] {
   );
 }
 
-/** Строки редактора — в запрос: переходы «по порядку» раскрываются. */
+/** Строки редактора – в запрос: переходы «по порядку» раскрываются. */
 export function rowsToInput(rows: SchemeRow[]): TemplateStageInput[] {
   return rows.map((row, index) => ({ stageId: row.stageId, ...resolved(rows, index) }));
 }
 
-/** Что не так со схемой — те же правила, что на сервере. */
+/** Что не так со схемой – те же правила, что на сервере. */
 export function rowsProblem(rows: SchemeRow[], library: Stage[]): string | null {
   if (rows.length === 0) return null;
   const names = new Map(library.map((stage) => [stage.id, stage.name]));
@@ -73,13 +73,13 @@ export function rowsProblem(rows: SchemeRow[], library: Stage[]): string | null 
 interface TemplateStagesEditorProps {
   rows: SchemeRow[];
   onChange: (rows: SchemeRow[]) => void;
-  /** Библиотека этапов — для названий и исполнителей. */
+  /** Библиотека этапов – для названий и исполнителей. */
   library: Stage[];
 }
 
 /**
- * Этапы схемы: порядок — перетаскиванием, у каждого — куда можно перейти дальше. Несколько
- * переходов — развилка: исполнитель выберет, куда отправить заказ.
+ * Этапы схемы: порядок – перетаскиванием, у каждого – куда можно перейти дальше. Несколько
+ * переходов – развилка: исполнитель выберет, куда отправить заказ.
  */
 export function TemplateStagesEditor({ rows, onChange, library }: TemplateStagesEditorProps) {
   const [picking, setPicking] = useState(false);
@@ -243,7 +243,7 @@ function TransitionText({
       )}
       <span className="truncate">
         {targets.length === 0 ? 'некуда' : targets.join(' или ')}
-        {!auto && targets.length > 1 && ' — на выбор'}
+        {!auto && targets.length > 1 && ' – на выбор'}
       </span>
     </span>
   );
@@ -276,7 +276,7 @@ function TransitionDialog({
       open
       onClose={onClose}
       title={`Куда дальше после «${current ? nameOf(current.stageId) : ''}»`}
-      description="Если выбрать несколько — исполнитель решит, куда отправить заказ, когда нажмёт «Готово»."
+      description="Если выбрать несколько – исполнитель решит, куда отправить заказ, когда нажмёт «Готово»."
       actions={
         <>
           <Button className="mr-auto" variant="ghost" onClick={() => setValue(linear(rows, index))}>

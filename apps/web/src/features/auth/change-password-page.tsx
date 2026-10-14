@@ -19,7 +19,7 @@ export function ChangePasswordPage() {
   const notice = change.error && !isApiError(change.error, 422) ? change.error.message : null;
 
   useEffect(() => {
-    document.title = 'Новый пароль — WebMotiv';
+    document.title = 'Новый пароль – WebMotiv';
   }, []);
 
   const submit = (event: FormEvent) => {
@@ -37,7 +37,7 @@ export function ChangePasswordPage() {
             <h1 className="text-lg font-semibold">Задайте свой пароль</h1>
           </div>
           <p className="text-[13px] text-subtle">
-            {me.fullName}, вы вошли с временным паролем. Придумайте свой — его будете знать только
+            {me.fullName}, вы вошли с временным паролем. Придумайте свой – его будете знать только
             вы.
           </p>
         </div>

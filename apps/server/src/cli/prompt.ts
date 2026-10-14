@@ -1,5 +1,5 @@
-// Ввод паролей в CLI. В терминале вводимые символы показываются звёздочками — видно, что
-// ввод идёт, а сам пароль не виден. Если stdin — не терминал (скрипт, pipe), ответы
+// Ввод паролей в CLI. В терминале вводимые символы показываются звёздочками – видно, что
+// ввод идёт, а сам пароль не виден. Если stdin – не терминал (скрипт, pipe), ответы
 // читаются построчно из stdin: `printf 'admin\nИванов И.И.\nпароль\nпароль\n' | webmotiv create-admin`.
 import { createInterface } from 'node:readline';
 
@@ -13,7 +13,7 @@ export class PromptCancelledError extends Error {
 interface LineReader {
   /** Строки stdin, ещё не отданные вопросам. */
   lines: string[];
-  /** Вопросы, ждущие строки; `null` — stdin закончился. */
+  /** Вопросы, ждущие строки; `null` – stdin закончился. */
   waiting: ((line: string | null) => void)[];
 }
 
@@ -62,7 +62,7 @@ function promptHiddenInTerminal(question: string): Promise<string> {
     };
 
     function onData(chunk: string) {
-      // Вставка из буфера приходит одним куском — разбираем посимвольно. Escape-
+      // Вставка из буфера приходит одним куском – разбираем посимвольно. Escape-
       // последовательности (стрелки, Home, F-клавиши) выкидываем целиком.
       // eslint-disable-next-line no-control-regex
       for (const char of chunk.replace(/\u001b(\[[0-9;?]*[ -/]*[@-~]|O.|.)?/g, '')) {
@@ -82,7 +82,7 @@ function promptHiddenInTerminal(question: string): Promise<string> {
               stdout.write('\b \b');
             }
             break;
-          case '\u0015': // Ctrl+U — стереть всё введённое
+          case '\u0015': // Ctrl+U – стереть всё введённое
             stdout.write('\b \b'.repeat(Array.from(answer).length));
             answer = '';
             break;
@@ -102,7 +102,7 @@ function promptHiddenInTerminal(question: string): Promise<string> {
 
 export async function promptHidden(question: string): Promise<string> {
   if (process.stdin.isTTY) return promptHiddenInTerminal(question);
-  // Без терминала вопрос всё равно печатаем — иначе непонятно, чего ждёт команда.
+  // Без терминала вопрос всё равно печатаем – иначе непонятно, чего ждёт команда.
   process.stdout.write(question);
   const line = await readLine();
   process.stdout.write('\n');

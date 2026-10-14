@@ -10,14 +10,14 @@ import { FilePreview } from './file-preview.tsx';
 import { type DocumentVersions, documentsOf } from './sub-order.ts';
 
 /**
- * Документы подзаказа (REWORK.md §4.7): последние версии со всех этапов, старые версии — только
+ * Документы подзаказа (REWORK.md §4.7): последние версии со всех этапов, старые версии – только
  * для чтения. Новую версию загружает тот, кто сейчас работает с подзаказом, или ответственный.
  */
 export function DocumentsSection({ order, sub }: { order: Order; sub: SubOrder }) {
   const [preview, setPreview] = useState<OrderFile | null>(null);
   const documents = documentsOf(sub.files);
   const stageName = (id: number | null) =>
-    order.stages.find((stage) => stage.id === id)?.name ?? '—';
+    order.stages.find((stage) => stage.id === id)?.name ?? '–';
 
   return (
     <Section
@@ -91,7 +91,7 @@ function DocumentRow({
             {latest.name}
           </button>
           <p className="truncate text-xs text-subtle">
-            {stage} · {latest.uploadedBy ? shortName(latest.uploadedBy.fullName) : '—'},{' '}
+            {stage} · {latest.uploadedBy ? shortName(latest.uploadedBy.fullName) : '–'},{' '}
             {formatDateTime(latest.uploadedAt)}
             {latest.version > 1 && ` · версия ${latest.version}`}
           </p>

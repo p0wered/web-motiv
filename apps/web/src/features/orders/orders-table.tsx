@@ -16,10 +16,10 @@ export interface SortState {
 
 interface OrdersTableProps {
   items: OrderSummary[];
-  /** Строка на подзаказ — без групп по заказу. */
+  /** Строка на подзаказ – без групп по заказу. */
   flat: boolean;
   label: string;
-  /** Без сортировки заголовки — просто подписи (например, в «Моих задачах»). */
+  /** Без сортировки заголовки – просто подписи (например, в «Моих задачах»). */
   sort?: SortState;
   onSort?: (sort: SortState) => void;
 }
@@ -64,7 +64,7 @@ const Cell = ({ children, className }: { children?: ReactNode; className?: strin
   </div>
 );
 
-/** Цветная полоска у левого края строки — статус подзаказа видно сразу, строка спокойная. */
+/** Цветная полоска у левого края строки – статус подзаказа видно сразу, строка спокойная. */
 function Stripe({ sub }: { sub: SubOrderSummary }) {
   if (!sub.status) return null;
   return (
@@ -81,8 +81,8 @@ const ROW =
   'hover:bg-row-hover focus-visible:bg-row-hover';
 
 /**
- * Список заказов (REWORK.md §5.2): заказ с одним подзаказом — одна строка; с несколькими —
- * строка заказа и под ней строки подзаказов. В плоском режиме — строка на подзаказ: его номер
+ * Список заказов (REWORK.md §5.2): заказ с одним подзаказом – одна строка; с несколькими –
+ * строка заказа и под ней строки подзаказов. В плоском режиме – строка на подзаказ: его номер
  * содержит номер заказа, поэтому связь не теряется.
  */
 export function OrdersTable({ items, flat, label, sort, onSort }: OrdersTableProps) {
@@ -149,7 +149,7 @@ function HeaderCell({
         onClick={() =>
           onSort({
             sort: key,
-            // Повторный клик — обратный порядок; новая колонка — с привычного направления.
+            // Повторный клик – обратный порядок; новая колонка – с привычного направления.
             dir: active
               ? sort.dir === 'asc'
                 ? 'desc'
@@ -204,7 +204,7 @@ function SingleRow({ order, flat }: { order: OrderSummary; flat: boolean }) {
   );
 }
 
-/** Заказ с подзаказами: строка заказа и под ней — строки подзаказов. */
+/** Заказ с подзаказами: строка заказа и под ней – строки подзаказов. */
 function GroupRows({ order }: { order: OrderSummary }) {
   return (
     <div role="rowgroup" aria-label={`Заказ ${order.number}`}>
@@ -262,4 +262,4 @@ function ResponsibleCell({ order }: { order: OrderSummary }) {
   );
 }
 
-const Dash = () => <span className="text-subtle">—</span>;
+const Dash = () => <span className="text-subtle">–</span>;

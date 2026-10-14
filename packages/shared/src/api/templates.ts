@@ -39,7 +39,7 @@ export const updateTemplateRequestSchema = z.strictObject({
   archived: z.boolean().optional(),
 });
 
-/** Этап в схеме — кратко, с переходами. */
+/** Этап в схеме – кратко, с переходами. */
 export const templateStageSchema = z.object({
   id: z.number(),
   name: z.string(),
@@ -58,7 +58,7 @@ export const templateSchema = z.object({
   archived: z.boolean(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
-  /** Заказов по схеме — такую нельзя удалить, только архивировать. */
+  /** Заказов по схеме – такую нельзя удалить, только архивировать. */
   orderCount: z.number(),
 });
 

@@ -26,7 +26,7 @@ export interface AdminInput {
   login: string;
   fullName: string;
   password: string;
-  /** Пароль из .env знает тот, кто разворачивал, — при первом входе его нужно сменить. */
+  /** Пароль из .env знает тот, кто разворачивал, – при первом входе его нужно сменить. */
   mustChangePassword: boolean;
 }
 
@@ -49,7 +49,7 @@ export async function createAdmin(
   const passwordHash = await hasher.hash(input.password);
   return db.transaction((tx) => {
     const role = tx.select().from(roles).where(eq(roles.name, ADMIN_ROLE)).get();
-    if (!role) throw new BootstrapError(`Нет роли «${ADMIN_ROLE}» — создайте её в интерфейсе.`);
+    if (!role) throw new BootstrapError(`Нет роли «${ADMIN_ROLE}» – создайте её в интерфейсе.`);
     const user = tx
       .insert(users)
       .values({

@@ -5,7 +5,7 @@ import { EmptyState, LoadError, Loading } from '../../components/status.tsx';
 import { OrdersTable } from './orders-table.tsx';
 
 /**
- * Мои задачи: подзаказы, которые сейчас на этапе вошедшего сотрудника. Этапов несколько —
+ * Мои задачи: подзаказы, которые сейчас на этапе вошедшего сотрудника. Этапов несколько –
  * группы по этапу.
  */
 export function TasksPage() {
@@ -13,7 +13,7 @@ export function TasksPage() {
   const items = query.data?.items ?? [];
   const groups = new Map<string, OrderSummary[]>();
   for (const item of items) {
-    const stage = item.subOrders[0]?.stage?.name ?? '—';
+    const stage = item.subOrders[0]?.stage?.name ?? '–';
     groups.set(stage, [...(groups.get(stage) ?? []), item]);
   }
 

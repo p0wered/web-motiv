@@ -61,10 +61,10 @@ export async function buildApp(config: AppConfig, deps: AppDeps): Promise<Fastif
   await registerSecurity(app);
   await registerAccessControl(app, { sessions, cookieSecure: config.cookieSecure });
   await app.register(fastifyCompress, { threshold: 1024 });
-  // Файлы — по одному за запрос; размер ограничивается при чтении потока (FilesService).
+  // Файлы – по одному за запрос; размер ограничивается при чтении потока (FilesService).
   await app.register(fastifyMultipart, { limits: { files: 1, fields: 0, parts: 1 } });
 
-  // Наружу — без внутренних подробностей: текст ошибки сервера уходит только в лог.
+  // Наружу – без внутренних подробностей: текст ошибки сервера уходит только в лог.
   app.setErrorHandler<FastifyError | HttpError>((error, request, reply) => {
     const status = error.statusCode ?? 500;
     if (status >= 500) {
@@ -83,7 +83,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps): Promise<Fastif
 
   await app.register(
     async (api) => {
-      // Healthcheck Docker приходит каждые 30 с — в логах только его ошибки.
+      // Healthcheck Docker приходит каждые 30 с – в логах только его ошибки.
       api.get(
         '/health',
         { config: { access: 'public' }, logLevel: 'warn' },
@@ -119,7 +119,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps): Promise<Fastif
     await app.register(fastifyStatic, {
       root: config.webDistDir,
       wildcard: false,
-      // Файлы сборки с хэшем в имени не меняются — кэшируются надолго; index.html — всегда
+      // Файлы сборки с хэшем в имени не меняются – кэшируются надолго; index.html – всегда
       // свежий, иначе после обновления браузер искал бы скрипты прошлой сборки.
       setHeaders: (reply, filePath) => {
         reply.header(
@@ -134,7 +134,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps): Promise<Fastif
 
   app.setNotFoundHandler((request, reply) => {
     const isPageRequest = request.method === 'GET' || request.method === 'HEAD';
-    // Адрес с расширением — это файл (скрипт, картинка): его нет — значит 404, а не страница.
+    // Адрес с расширением – это файл (скрипт, картинка): его нет – значит 404, а не страница.
     const isFile = /\.[a-z0-9]+$/i.test(request.url.split('?')[0] ?? '');
     if (hasWebDist && isPageRequest && !isApi(request) && !isFile) {
       // SPA: любые неизвестные страницы отдаются фронту, маршрутизирует React Router.

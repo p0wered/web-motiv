@@ -1,5 +1,5 @@
-// Сессии входа (PLAN.md §7.1): случайный 256-битный токен в cookie, в БД — только его SHA-256.
-// Срок — по бездействию и абсолютный: вход как минимум раз в рабочий день.
+// Сессии входа (PLAN.md §7.1): случайный 256-битный токен в cookie, в БД – только его SHA-256.
+// Срок – по бездействию и абсолютный: вход как минимум раз в рабочий день.
 import { createHash, randomBytes } from 'node:crypto';
 import type { Permission, RoleRef, SessionInfo } from '@webmotiv/shared';
 import { and, asc, desc, eq, inArray, lte, ne, or } from 'drizzle-orm';
@@ -19,7 +19,7 @@ export interface AuthContext {
   roles: RoleRef[];
 }
 
-/** Продлевать сессию не чаще раза в минуту — иначе запись в БД на каждый запрос. */
+/** Продлевать сессию не чаще раза в минуту – иначе запись в БД на каждый запрос. */
 const TOUCH_INTERVAL_MS = 60_000;
 const USER_AGENT_MAX = 300;
 
@@ -87,7 +87,7 @@ export class SessionStore {
     return { token, id, absoluteExpiresAt };
   }
 
-  /** Сессия по токену из cookie: живая и у активного сотрудника — иначе `null`. */
+  /** Сессия по токену из cookie: живая и у активного сотрудника – иначе `null`. */
   authenticate(token: string, now = new Date()): AuthContext | null {
     const id = hashToken(token);
     const row = this.db
@@ -123,7 +123,7 @@ export class SessionStore {
     };
   }
 
-  /** Живые сеансы сотрудника, свежие — первыми. */
+  /** Живые сеансы сотрудника, свежие – первыми. */
   list(userId: number, currentId: string | null, now = new Date()): SessionInfo[] {
     return this.db
       .select()
@@ -142,7 +142,7 @@ export class SessionStore {
       }));
   }
 
-  /** Удаляет сеанс сотрудника; `false` — такого у него нет. */
+  /** Удаляет сеанс сотрудника; `false` – такого у него нет. */
   deleteOwn(userId: number, id: string): boolean {
     const result = this.db
       .delete(sessions)

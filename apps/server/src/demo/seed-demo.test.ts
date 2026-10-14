@@ -57,7 +57,7 @@ describe('seed-demo', () => {
       expect(createHash('sha256').update(content).digest('hex')).toBe(file.sha256);
     }
 
-    // Журнал — по порядку времени и весь в прошлом, в рабочие часы.
+    // Журнал – по порядку времени и весь в прошлом, в рабочие часы.
     const times = db
       .select({ at: events.at })
       .from(events)
@@ -66,7 +66,7 @@ describe('seed-demo', () => {
       .map((row) => row.at.getTime());
     expect(times).toEqual([...times].sort((a, b) => a - b));
     expect(Math.max(...times)).toBeLessThan(now.getTime());
-    // Всё, что создано «вручную», — в будни, в рабочее время.
+    // Всё, что создано «вручную», – в будни, в рабочее время.
     for (const at of times.map((time) => new Date(time))) {
       expect(at.getHours()).toBeGreaterThanOrEqual(9);
       expect(at.getHours()).toBeLessThan(18);
@@ -93,7 +93,7 @@ describe('seed-demo', () => {
   });
 
   // ДЕМО-TIMEWEB: убрать до релиза вместе с DEMO_PASSWORD.
-  it('заданный пароль — у всех демо-сотрудников; слабый не принимается', async () => {
+  it('заданный пароль – у всех демо-сотрудников; слабый не принимается', async () => {
     const { db, paths } = emptyData();
     await expect(
       seedDemo(db, testHasher(), paths, { password: 'admin-demo-2026' }),

@@ -17,13 +17,13 @@ export function LoginPage() {
   const next = (location.state as { from?: string } | null)?.from ?? '/';
 
   useEffect(() => {
-    document.title = 'Вход — WebMotiv';
+    document.title = 'Вход – WebMotiv';
   }, []);
 
   if (me.data)
     return <Navigate to={me.data.mustChangePassword ? '/change-password' : next} replace />;
 
-  // Неверный логин или пароль — под полем пароля; пауза после попыток и блокировка — общим текстом.
+  // Неверный логин или пароль – под полем пароля; пауза после попыток и блокировка – общим текстом.
   const passwordError = isApiError(login.error, 422) ? login.error.message : undefined;
   const notice = login.error && !passwordError ? login.error.message : null;
 

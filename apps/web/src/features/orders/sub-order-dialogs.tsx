@@ -1,4 +1,4 @@
-// Подзаказ: выбор статуса и создание выделения или хвоста — для блока «Заказ» и меню действий.
+// Подзаказ: выбор статуса и создание выделения или хвоста – для блока «Заказ» и меню действий.
 import type { Order, SubOrder } from '@webmotiv/shared';
 import { type FormEvent, useState } from 'react';
 import { isApiError } from '../../api/client.ts';
@@ -24,7 +24,7 @@ export function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
     return sub.status ? (
       <StatusBadge status={sub.status} />
     ) : (
-      <span className="text-subtle">—</span>
+      <span className="text-subtle">–</span>
     );
   }
   const options = statuses.data.filter(
@@ -58,7 +58,7 @@ export function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
   );
 }
 
-/** Выделение части (буква) или хвост (номер по порядку) — с выбранного этапа. */
+/** Выделение части (буква) или хвост (номер по порядку) – с выбранного этапа. */
 export function CreateSubOrderDialog({
   order,
   parent,
@@ -105,8 +105,8 @@ export function CreateSubOrderDialog({
       title={kind === 'split' ? `Выделить часть из ${parent.number}` : `Хвост для ${parent.number}`}
       description={
         kind === 'split'
-          ? `Часть заказа для отправки от другого юрлица. Номер — ${order.number} и буква.`
-          : `Досылка того, что не успели собрать. Номер — ${parent.number}-01, -02 и дальше по порядку.`
+          ? `Часть заказа для отправки от другого юрлица. Номер – ${order.number} и буква.`
+          : `Досылка того, что не успели собрать. Номер – ${parent.number}-01, -02 и дальше по порядку.`
       }
       actions={
         <>

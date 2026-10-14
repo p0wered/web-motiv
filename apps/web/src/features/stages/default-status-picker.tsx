@@ -11,7 +11,7 @@ interface DefaultStatusPickerProps {
 /** Статус, который подзаказ получает, когда приходит на этап. */
 export function DefaultStatusPicker({ value, onChange, error }: DefaultStatusPickerProps) {
   const statuses = useStatuses();
-  // Встроенный «Отменён» ставится только отменой; архивные — не предлагаем, кроме уже выбранного.
+  // Встроенный «Отменён» ставится только отменой; архивные – не предлагаем, кроме уже выбранного.
   const options = (statuses.data ?? []).filter(
     (status) => !status.system && (!status.archived || status.id === value),
   );

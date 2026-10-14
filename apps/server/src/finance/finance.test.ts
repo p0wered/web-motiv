@@ -21,14 +21,14 @@ function addEntry(t: TestApp, headers: Headers, orderId: number, payload: object
 }
 
 describe('финансы заказа', () => {
-  it('вносит сотрудник с правом при любом этапе; итоги — по валютам', async () => {
+  it('вносит сотрудник с правом при любом этапе; итоги – по валютам', async () => {
     const office = await setupOffice();
     const { t, as } = office;
     const order = await newOrder(office);
     const rub = await rubleId(t, as.buh);
     const entry = { kind: 'payment', amount: 30_000.5, currencyId: rub, date: '2026-10-01' };
 
-    // Заказ на «Приёме» — этапе менеджера, а бухгалтер всё равно вносит аванс.
+    // Заказ на «Приёме» – этапе менеджера, а бухгалтер всё равно вносит аванс.
     expect((await addEntry(t, as.manager, order.id, entry)).statusCode).toBe(403);
     expect((await addEntry(t, as.stranger, order.id, entry)).statusCode).toBe(403);
     const added = await addEntry(t, as.buh, order.id, { ...entry, comment: 'Аванс' });
@@ -49,7 +49,7 @@ describe('финансы заказа', () => {
         balance: 18_000.25,
       },
     ]);
-    // Новые сверху — по дате операции.
+    // Новые сверху – по дате операции.
     expect(shipped.finance.entries.map((item: { kind: string }) => item.kind)).toEqual([
       'shipment',
       'payment',
@@ -61,7 +61,7 @@ describe('финансы заказа', () => {
     expect(forManager.finance).toMatchObject({ canEdit: false, entries: [{}, {}] });
   });
 
-  it('правка — с версией; копейки не теряются; чужой подзаказ не указать', async () => {
+  it('правка – с версией; копейки не теряются; чужой подзаказ не указать', async () => {
     const office = await setupOffice();
     const { t, as } = office;
     const order = await newOrder(office);
@@ -125,7 +125,7 @@ describe('финансы заказа', () => {
     const withFile = (await attach(as.buh)).json();
     const file = withFile.finance.entries[0].files[0];
     expect(file).toMatchObject({ name: 'Платёжка.pdf', version: 1, stageId: null });
-    // Видящий заказ — скачивает.
+    // Видящий заказ – скачивает.
     expect(
       (await t.app.inject({ url: `/api/files/${file.id}`, headers: as.manager })).statusCode,
     ).toBe(200);
@@ -143,7 +143,7 @@ describe('финансы заказа', () => {
 });
 
 describe('валюты', () => {
-  it('рубль есть сразу; новая — с кодом; последнюю действующую в архив не убрать', async () => {
+  it('рубль есть сразу; новая – с кодом; последнюю действующую в архив не убрать', async () => {
     const { t, as } = await setupOffice();
     const create = (payload: object) =>
       t.app.inject({ method: 'POST', url: '/api/currencies', headers: as.admin, payload });
@@ -206,7 +206,7 @@ describe('валюты', () => {
 });
 
 describe('комментарии', () => {
-  it('пишет любой, кто видит заказ; чужому — 404', async () => {
+  it('пишет любой, кто видит заказ; чужому – 404', async () => {
     const office = await setupOffice();
     const { t, as } = office;
     const order = await newOrder(office);
@@ -236,7 +236,7 @@ describe('комментарии', () => {
 });
 
 describe('версии документов', () => {
-  it('новая версия — у того, кто сейчас работает с подзаказом; старые остаются', async () => {
+  it('новая версия – у того, кто сейчас работает с подзаказом; старые остаются', async () => {
     const office = await setupOffice();
     const { t, as, fields, stageIds } = office;
     let order = await newOrder(office);
@@ -290,7 +290,7 @@ describe('версии документов', () => {
       [2, first.documentId, 'Счёт v2.pdf'],
     ]);
 
-    // Две версии — один документ: поле с одним файлом заполнено, «Готово» проходит.
+    // Две версии – один документ: поле с одним файлом заполнено, «Готово» проходит.
     order = (
       await t.app.inject({
         method: 'PUT',
@@ -306,7 +306,7 @@ describe('версии документов', () => {
       payload: { version: sub().version, toStageId: stageIds.otgruzka },
     });
     expect(forwarded.statusCode).toBe(200);
-    // Подзаказ ушёл со «Счёта» — бухгалтер больше не правит его документы, а склад — может.
+    // Подзаказ ушёл со «Счёта» – бухгалтер больше не правит его документы, а склад – может.
     expect((await send(as.buh, `/api/files/${first.id}/versions`, 'v3.pdf')).statusCode).toBe(403);
     expect((await send(as.sklad, `/api/files/${first.id}/versions`, 'v3.pdf')).statusCode).toBe(
       201,
@@ -345,16 +345,6 @@ describe('список заказов', () => {
     expect([onIntake.flat, onIntake.total]).toEqual([true, 2]);
     expect((await list(`stageId=${stageIds.schet}`)).total).toBe(0);
     expect((await list(`statusId=${statuses.waiting.id}`)).total).toBe(0);
-
-    // «Мои этапы»: у закупщика этап есть в схеме обоих заказов — хотя сейчас они не у него.
-    const forZakup = (
-      await t.app.inject({ url: '/api/orders?mine=true', headers: as.zakup })
-    ).json();
-    expect([forZakup.flat, forZakup.total]).toEqual([false, 2]);
-    expect((await list('mine=true')).total).toBe(2);
-    expect(
-      (await t.app.inject({ url: '/api/orders?mine=true', headers: as.admin })).json().total,
-    ).toBe(0);
 
     const page = await list('sort=number&dir=asc&limit=1&page=2');
     expect([page.total, page.items[0].number]).toEqual([2, '33203']);

@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { openDb } from './db.ts';
 import { statuses, users } from './schema.ts';
 
-/** Код ошибки SQLite из запроса (Drizzle оборачивает её, исходная — в cause). */
+/** Код ошибки SQLite из запроса (Drizzle оборачивает её, исходная – в cause). */
 function sqliteErrorCode(run: () => unknown): string | undefined {
   try {
     run();
@@ -47,7 +47,7 @@ describe('openDb', () => {
     db.$client.close();
   });
 
-  it('встроенный статус — один на код', () => {
+  it('встроенный статус – один на код', () => {
     const db = openDb(path.join(dir, 'check.sqlite'));
     const now = new Date();
     const cancelled = {

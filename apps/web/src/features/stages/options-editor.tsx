@@ -13,7 +13,7 @@ interface OptionsEditorProps {
   onChange: (options: SelectOption[]) => void;
 }
 
-/** Варианты выбора: Enter в варианте — следующий вариант. */
+/** Варианты выбора: Enter в варианте – следующий вариант. */
 export function OptionsEditor({ options, onChange }: OptionsEditorProps) {
   const listRef = useRef<HTMLUListElement>(null);
   const focusId = useRef<string | null>(null);

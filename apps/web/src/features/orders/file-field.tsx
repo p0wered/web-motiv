@@ -14,13 +14,13 @@ interface FileFieldProps {
   editable: boolean;
   onPreview: (file: OrderFile) => void;
   error?: string | undefined;
-  /** Подпись рисует родитель (строка «название — значение» при просмотре этапа). */
+  /** Подпись рисует родитель (строка «название – значение» при просмотре этапа). */
   hideLabel?: boolean;
 }
 
 /**
  * Поле с документами: файлы прикрепляются сразу при выборе (черновик этапа сохранять не нужно),
- * открываются в просмотре, скачиваются; удалить можно, пока подзаказ на этом этапе. Новые версии — в блоке «Документы».
+ * открываются в просмотре, скачиваются; удалить можно, пока подзаказ на этом этапе. Новые версии – в блоке «Документы».
  */
 export function FileField({
   subOrderId,
@@ -42,7 +42,7 @@ export function FileField({
     if (!list || list.length === 0) return;
     setUploading(true);
     try {
-      // По одному: у каждого — своя проверка на сервере и своя ошибка.
+      // По одному: у каждого – своя проверка на сервере и своя ошибка.
       for (const file of Array.from(list)) await upload.mutateAsync(file).catch(() => undefined);
     } finally {
       setUploading(false);
@@ -70,7 +70,7 @@ export function FileField({
                 type="button"
                 onClick={() => onPreview(file)}
                 className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm text-fg hover:text-accent"
-                title={`${file.name} — ${file.uploadedBy?.fullName ?? ''}, ${formatDateTime(file.uploadedAt)}`}
+                title={`${file.name} – ${file.uploadedBy?.fullName ?? ''}, ${formatDateTime(file.uploadedAt)}`}
               >
                 {file.name}
               </button>
@@ -105,7 +105,7 @@ export function FileField({
           ))}
         </ul>
       )}
-      {files.length === 0 && !editable && <p className="text-sm text-subtle">—</p>}
+      {files.length === 0 && !editable && <p className="text-sm text-subtle">–</p>}
       {canAdd && (
         <div>
           <input

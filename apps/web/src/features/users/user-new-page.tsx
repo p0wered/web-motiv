@@ -77,7 +77,7 @@ export function UserNewPage() {
               open
               error={barError ?? errors.roleIds}
               submitLabel="Создать сотрудника"
-              message="Пароль сгенерируется сам — вы увидите его после создания"
+              message="Пароль сгенерируется сам – вы увидите его после создания"
               icon={UserPlus}
               onReset={() => navigate('/users')}
             />

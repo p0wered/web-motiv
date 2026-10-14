@@ -1,6 +1,6 @@
 // Заказы и подзаказы (REWORK.md §4): черновик, снимок схемы с переходами, движение подзаказов по
-// схеме — вперёд с выбором ветки, возврат, архив и возврат из него, отмена; статусы; видимость.
-// Правки сверяются с version (у шапки заказа — своя, у подзаказа — своя): чужие изменения не
+// схеме – вперёд с выбором ветки, возврат, архив и возврат из него, отмена; статусы; видимость.
+// Правки сверяются с version (у шапки заказа – своя, у подзаказа – своя): чужие изменения не
 // перезаписываются.
 import {
   type AuditEvent,
@@ -65,7 +65,7 @@ type StageRow = typeof orderStages.$inferSelect;
 type SubRow = typeof subOrders.$inferSelect;
 type MoveRow = typeof subOrderMoves.$inferSelect;
 
-/** Кто смотрит или меняет заказ: права и роли — для видимости и исполнителя этапа. */
+/** Кто смотрит или меняет заказ: права и роли – для видимости и исполнителя этапа. */
 export interface Viewer {
   id: number;
   ip: string | null;
@@ -76,11 +76,11 @@ export interface Viewer {
 export const VERSION_CONFLICT = 'version_conflict';
 
 const conflict = () =>
-  new HttpError(409, 'Заказ уже изменил другой сотрудник — обновите страницу.', {
+  new HttpError(409, 'Заказ уже изменил другой сотрудник – обновите страницу.', {
     code: VERSION_CONFLICT,
   });
 
-/** Не видит заказ — тот же ответ, что «нет такого»: не выдаём, что заказ существует. */
+/** Не видит заказ – тот же ответ, что «нет такого»: не выдаём, что заказ существует. */
 const orderNotFound = () => notFound('Заказ не найден');
 
 const sameNumber = (a: string, b: string) =>
@@ -89,7 +89,7 @@ const sameNumber = (a: string, b: string) =>
 const subNumber = (order: Pick<OrderRow, 'number'>, sub: Pick<SubRow, 'suffix'>) =>
   `${order.number}${sub.suffix}`;
 
-/** Сотрудник назван среди исполнителей этапа — сам или через роль. */
+/** Сотрудник назван среди исполнителей этапа – сам или через роль. */
 function mentioned(viewer: Viewer, stage: StageRow): boolean {
   return (
     stage.executors.userIds.includes(viewer.id) ||
@@ -125,9 +125,9 @@ export function canAct(
   );
 }
 
-/** Почему на этапе подзаказа сейчас нельзя работать — текст для ответа 403/409. */
+/** Почему на этапе подзаказа сейчас нельзя работать – текст для ответа 403/409. */
 export function assertCanAct(viewer: Viewer, order: OrderRow, sub: SubRow, stage: StageRow): void {
-  if (sub.state === 'draft') throw new HttpError(409, 'Заказ — черновик: сначала запустите его.');
+  if (sub.state === 'draft') throw new HttpError(409, 'Заказ – черновик: сначала запустите его.');
   if (sub.state === 'archived') throw new HttpError(409, 'Подзаказ в архиве.');
   if (sub.currentStageId !== stage.id) {
     throw new HttpError(409, 'Подзаказ сейчас на другом этапе.');
@@ -137,7 +137,7 @@ export function assertCanAct(viewer: Viewer, order: OrderRow, sub: SubRow, stage
   }
 }
 
-/** Заказ без черновика — черновик, есть подзаказ в работе — в работе, иначе — архив. */
+/** Заказ без черновика – черновик, есть подзаказ в работе – в работе, иначе – архив. */
 function orderState(subs: Pick<SubRow, 'state'>[]): OrderState {
   if (subs.some((sub) => sub.state === 'draft')) return 'draft';
   return subs.some((sub) => sub.state === 'active') ? 'active' : 'archived';
@@ -171,7 +171,7 @@ export function fileOf(file: FileRow, users: Map<number, UserRef>): OrderFile {
   };
 }
 
-/** Сколько документов (не версий) в каждом поле этапа подзаказа — для «Готово». */
+/** Сколько документов (не версий) в каждом поле этапа подзаказа – для «Готово». */
 export function documentCounts(db: AppDb | Tx, subId: number, stageId: number) {
   const documents = new Map<string, Set<string>>();
   for (const file of db
@@ -207,7 +207,7 @@ export class OrdersService {
 
   // ---- Заказ ----
 
-  /** Новый заказ — черновик: снимок схемы и основной подзаказ ещё без этапа. */
+  /** Новый заказ – черновик: снимок схемы и основной подзаказ ещё без этапа. */
   create(input: CreateOrderInput, viewer: Viewer): Order {
     const id = this.db.transaction((tx) => {
       const template = tx.select().from(templates).where(eq(templates.id, input.templateId)).get();
@@ -261,8 +261,8 @@ export class OrdersService {
   }
 
   /**
-   * Список: фильтры — в SQL, сортировка и страницы — в коде (заказов у офиса сотни, не миллионы).
-   * Сортировка или фильтр по этапу и статусу, «мои этапы» — плоский список: строка на подзаказ.
+   * Список: фильтры – в SQL, сортировка и страницы – в коде (заказов у офиса сотни, не миллионы).
+   * Сортировка или фильтр по этапу и статусу, «мои этапы» – плоский список: строка на подзаказ.
    */
   list(
     query: OrdersQuery,
@@ -293,7 +293,6 @@ export class OrdersService {
       query.statusId ? subCondition(eq(subOrders.statusId, query.statusId)) : undefined,
       this.visibility(viewer),
       query.tasks ? this.waitingFor(viewer) : undefined,
-      query.mine ? this.withMyStage(viewer) : undefined,
     ];
     const rows = this.db
       .select()
@@ -328,14 +327,14 @@ export class OrdersService {
 
     const direction = query.dir === 'asc' ? 1 : -1;
     const first = (order: OrderSummary) => order.subOrders[0];
-    // Пустые значения (нет этапа, нет статуса) — всегда в конце.
+    // Пустые значения (нет этапа, нет статуса) – всегда в конце.
     const compareMaybe = <T>(a: T | undefined, b: T | undefined, by: (x: T, y: T) => number) =>
       a === undefined ? (b === undefined ? 0 : 1) : b === undefined ? -1 : by(a, b) * direction;
     const byKey: Record<OrdersQuery['sort'], (a: OrderSummary, b: OrderSummary) => number> = {
       number: (a, b) =>
         collator.compare(first(a)?.number ?? a.number, first(b)?.number ?? b.number) * direction,
       customer: (a, b) => collator.compare(a.customer, b.customer) * direction,
-      // По ходу процесса — по месту этапа в схеме, при равенстве — по названию.
+      // По ходу процесса – по месту этапа в схеме, при равенстве – по названию.
       stage: (a, b) =>
         compareMaybe(
           first(a)?.stage ?? undefined,
@@ -354,7 +353,7 @@ export class OrdersService {
       updated: (a, b) =>
         (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0) * direction,
     };
-    // Устойчивая сортировка: при равенстве — по номеру.
+    // Устойчивая сортировка: при равенстве – по номеру.
     const sorted = [...items].sort(
       (a, b) =>
         byKey[query.sort](a, b) ||
@@ -364,7 +363,7 @@ export class OrdersService {
     return { items: sorted.slice(offset, offset + query.limit), total: sorted.length, flat };
   }
 
-  /** Этапы библиотеки (id, название) — для фильтра списка; архивные — в конце. */
+  /** Этапы библиотеки (id, название) – для фильтра списка; архивные – в конце. */
   stageOptions(): { id: number; name: string; archived: boolean }[] {
     return this.db
       .select({ id: stages.id, name: stages.name, archivedAt: stages.archivedAt })
@@ -374,7 +373,7 @@ export class OrdersService {
       .sort((a, b) => Number(a.archived) - Number(b.archived) || collator.compare(a.name, b.name));
   }
 
-  /** Сколько подзаказов ждут вошедшего сотрудника — для счётчика в меню. */
+  /** Сколько подзаказов ждут вошедшего сотрудника – для счётчика в меню. */
   taskCount(viewer: Viewer): number {
     return (
       this.db
@@ -548,7 +547,7 @@ export class OrdersService {
     return this.get(id, viewer);
   }
 
-  /** Запуск черновика: системный ID, основной подзаказ — на первый этап схемы. */
+  /** Запуск черновика: системный ID, основной подзаказ – на первый этап схемы. */
   start(id: number, version: number, viewer: Viewer): Order {
     this.db.transaction((tx) => {
       const { order, stages: stageRows } = this.loadForChange(tx, id, viewer, version);
@@ -575,12 +574,12 @@ export class OrdersService {
     return this.get(id, viewer);
   }
 
-  /** Удалить можно только черновик — он скрывается, а журнал о нём остаётся. */
+  /** Удалить можно только черновик – он скрывается, а журнал о нём остаётся. */
   deleteDraft(id: number, version: number, viewer: Viewer): void {
     this.db.transaction((tx) => {
       const { order } = this.loadForChange(tx, id, viewer, version);
       if (order.state !== 'draft') {
-        throw new HttpError(409, 'Удалить можно только черновик — заказ в работе можно отменить.');
+        throw new HttpError(409, 'Удалить можно только черновик – заказ в работе можно отменить.');
       }
       this.touch(tx, order, { deletedAt: new Date() }, { version: true });
       recordEvent(tx, {
@@ -595,13 +594,13 @@ export class OrdersService {
     });
   }
 
-  /** Отмена: подзаказ (или все, что ещё не в архиве) — в архив со статусом «Отменён». */
+  /** Отмена: подзаказ (или все, что ещё не в архиве) – в архив со статусом «Отменён». */
   cancel(id: number, input: CancelOrderInput, viewer: Viewer): Order {
     this.db.transaction((tx) => {
       const loaded = this.loadForChange(tx, id, viewer, input.version);
       const { order } = loaded;
       if (order.state === 'draft') {
-        throw new HttpError(409, 'Черновик не отменяют — его можно удалить.');
+        throw new HttpError(409, 'Черновик не отменяют – его можно удалить.');
       }
       const subs = this.subsOf(tx, [id]);
       let targets = subs.filter((sub) => sub.state === 'active');
@@ -792,7 +791,7 @@ export class OrdersService {
     return this.get(orderId, viewer);
   }
 
-  /** «Готово»: обязательные поля заполнены — подзаказ переходит дальше по схеме (или в архив). */
+  /** «Готово»: обязательные поля заполнены – подзаказ переходит дальше по схеме (или в архив). */
   forward(subId: number, input: ForwardInput, viewer: Viewer): Order {
     const orderId = this.db.transaction((tx) => {
       const loaded = this.loadSubForChange(tx, subId, viewer, input.version);
@@ -853,7 +852,7 @@ export class OrdersService {
     return this.get(orderId, viewer);
   }
 
-  /** Из архива — на этап, с которого подзаказ туда ушёл (право — на маршруте). */
+  /** Из архива – на этап, с которого подзаказ туда ушёл (право – на маршруте). */
   unarchive(subId: number, version: number, viewer: Viewer): Order {
     const orderId = this.db.transaction((tx) => {
       const loaded = this.loadSubForChange(tx, subId, viewer, version);
@@ -871,7 +870,7 @@ export class OrdersService {
     return this.get(orderId, viewer);
   }
 
-  /** Статус подзаказа — исполнитель текущего этапа, ответственный или с правом управлять. */
+  /** Статус подзаказа – исполнитель текущего этапа, ответственный или с правом управлять. */
   setStatus(subId: number, input: SetStatusInput, viewer: Viewer): Order {
     const orderId = this.db.transaction((tx) => {
       const loaded = this.loadSubForChange(tx, subId, viewer, input.version);
@@ -912,7 +911,7 @@ export class OrdersService {
     return this.get(orderId, viewer);
   }
 
-  /** Комментарий к заказу — любой, кто видит заказ; можно отметить подзаказ. */
+  /** Комментарий к заказу – любой, кто видит заказ; можно отметить подзаказ. */
   addComment(orderId: number, input: CreateCommentInput, viewer: Viewer): Order {
     this.db.transaction((tx) => {
       const { order } = this.load(tx, orderId, viewer);
@@ -955,7 +954,7 @@ export class OrdersService {
 
   // ---- Загрузка и проверки ----
 
-  /** Заказ, его схема — если сотрудник его видит; иначе 404. */
+  /** Заказ, его схема – если сотрудник его видит; иначе 404. */
   load(db: AppDb | Tx, id: number, viewer: Viewer): Loaded {
     const order = db.select().from(orders).where(eq(orders.id, id)).get();
     if (!order) throw orderNotFound();
@@ -964,9 +963,9 @@ export class OrdersService {
     return { order, stages: stageRows };
   }
 
-  /** Подзаказ с его заказом и схемой — если сотрудник видит заказ; иначе 404. */
+  /** Подзаказ с его заказом и схемой – если сотрудник видит заказ; иначе 404. */
   loadSub(db: AppDb | Tx, subId: number, viewer: Viewer): LoadedSub {
-    // Один ответ и для «нет такого», и для «не видит заказ» — не выдаём, что подзаказ есть.
+    // Один ответ и для «нет такого», и для «не видит заказ» – не выдаём, что подзаказ есть.
     const subNotFound = () => notFound('Подзаказ не найден');
     const sub = db.select().from(subOrders).where(eq(subOrders.id, subId)).get();
     if (!sub) throw subNotFound();
@@ -1000,7 +999,7 @@ export class OrdersService {
 
   // ---- Изменения ----
 
-  /** Снимок схемы шаблона: этапы с полями и исполнителями, переходы — на id этапов заказа. */
+  /** Снимок схемы шаблона: этапы с полями и исполнителями, переходы – на id этапов заказа. */
   private snapshotScheme(tx: Tx, orderId: number, templateId: number): void {
     const rows = tx
       .select({ link: templateStages, stage: stages })
@@ -1041,8 +1040,8 @@ export class OrdersService {
   }
 
   /**
-   * Переход подзаказа: строка в истории, новое положение, статус. При входе на этап — его статус
-   * по умолчанию; при отмене — «Отменён»; из архива после отмены — снова по этапу.
+   * Переход подзаказа: строка в истории, новое положение, статус. При входе на этап – его статус
+   * по умолчанию; при отмене – «Отменён»; из архива после отмены – снова по этапу.
    * Возвращает смену статуса (для журнала), если она была.
    */
   private moveSub(
@@ -1109,7 +1108,7 @@ export class OrdersService {
     });
   }
 
-  /** Изменение заказа: время всегда, версия — при правке шапки и общих действиях. */
+  /** Изменение заказа: время всегда, версия – при правке шапки и общих действиях. */
   private touch(
     tx: Tx,
     order: OrderRow,
@@ -1276,8 +1275,8 @@ export class OrdersService {
   }
 
   /**
-   * Видимость: черновик — только автору; остальное без права «видеть все» — ответственному и
-   * тем, кто назван исполнителем хотя бы одного этапа схемы. Удалённые черновики — никому.
+   * Видимость: черновик – только автору; остальное без права «видеть все» – ответственному и
+   * тем, кто назван исполнителем хотя бы одного этапа схемы. Удалённые черновики – никому.
    */
   private visibility(viewer: Viewer): SQL | undefined {
     const own = viewer.permissions.has('orders.view_all')
@@ -1305,7 +1304,7 @@ export class OrdersService {
     );
   }
 
-  /** Текущий этап подзаказа — этого сотрудника (запрос с join sub_orders, order_stages, orders). */
+  /** Текущий этап подзаказа – этого сотрудника (запрос с join sub_orders, order_stages, orders). */
   private executorOfCurrent(viewer: Viewer): SQL | undefined {
     return or(
       and(
@@ -1316,28 +1315,7 @@ export class OrdersService {
     );
   }
 
-  /** В схеме заказа есть этап этого сотрудника — сам, через роль или как ответственного. */
-  private withMyStage(viewer: Viewer): SQL {
-    return exists(
-      this.db
-        .select({ one: sql`1` })
-        .from(orderStages)
-        .where(
-          and(
-            eq(orderStages.orderId, orders.id),
-            or(
-              and(
-                sql`json_extract(${orderStages.executors}, '$.responsible') = 1`,
-                eq(orders.responsibleId, viewer.id),
-              ),
-              executorsMention(orderStages.executors, viewer),
-            ),
-          ),
-        ),
-    );
-  }
-
-  /** В заказе есть подзаказ в работе, текущий этап которого — этого сотрудника. */
+  /** В заказе есть подзаказ в работе, текущий этап которого – этого сотрудника. */
   private waitingFor(viewer: Viewer): SQL {
     return exists(
       this.db
@@ -1443,7 +1421,7 @@ function refOf(refs: Map<number, UserRef>, id: number): UserRef {
   return refs.get(id) ?? { id, login: '', fullName: 'Удалённый сотрудник' };
 }
 
-/** % и _ в поиске — обычные символы, а не шаблон LIKE. */
+/** % и _ в поиске – обычные символы, а не шаблон LIKE. */
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }

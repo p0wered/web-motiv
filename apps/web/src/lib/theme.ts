@@ -20,7 +20,7 @@ function apply(theme: Theme): void {
   const root = document.documentElement;
   if (root.classList.contains('dark') === (theme === 'dark')) return;
   // На время смены темы переходы выключены (.theme-switching в index.css): иначе кнопки и поля
-  // плавно «догоняют» новую палитру. Кроме элементов с data-theme-animate — сам переключатель
+  // плавно «догоняют» новую палитру. Кроме элементов с data-theme-animate – сам переключатель
   // темы должен анимироваться.
   root.classList.add('theme-switching');
   root.classList.toggle('dark', theme === 'dark');
@@ -28,7 +28,7 @@ function apply(theme: Theme): void {
   requestAnimationFrame(() => root.classList.remove('theme-switching'));
 }
 
-/** Тема: пока пользователь не выбрал сам — как в системе; выбор запоминается. */
+/** Тема: пока пользователь не выбрал сам – как в системе; выбор запоминается. */
 export function useTheme(): { theme: Theme; toggle: () => void } {
   const [theme, setTheme] = useState<Theme>(() => storedTheme() ?? systemTheme());
 
@@ -46,7 +46,7 @@ export function useTheme(): { theme: Theme; toggle: () => void } {
   const toggle = useCallback(() => {
     setTheme((current) => {
       const next: Theme = current === 'dark' ? 'light' : 'dark';
-      // Совпал с системной — выбор можно не хранить: дальше тема снова следует системе.
+      // Совпал с системной – выбор можно не хранить: дальше тема снова следует системе.
       writeStored(STORAGE_KEY, next === systemTheme() ? null : next);
       return next;
     });

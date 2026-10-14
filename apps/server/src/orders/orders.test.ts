@@ -32,7 +32,7 @@ async function getOrder(t: TestApp, headers: Headers, id: number) {
   return t.app.inject({ url: `/api/orders/${id}`, headers });
 }
 
-/** Черновик и сразу запуск — заказ на первом этапе. */
+/** Черновик и сразу запуск – заказ на первом этапе. */
 async function newOrder(office: Office, input: { number?: string; customer?: string } = {}) {
   const { t, as, template } = office;
   const draft = (await createOrder(t, as.manager, template.id, input)).json();
@@ -203,12 +203,12 @@ describe('черновик', () => {
 });
 
 describe('движение по схеме', () => {
-  it('полный путь с веткой: каждый этап — своим сотрудником, чужой — не заполнить', async () => {
+  it('полный путь с веткой: каждый этап – своим сотрудником, чужой – не заполнить', async () => {
     const office = await setupOffice();
     const { t, as, fields, stageIds } = office;
     let order = await newOrder(office);
 
-    // Обязательное поле пустое — «Готово» нельзя; бухгалтер этап менеджера не заполнит.
+    // Обязательное поле пустое – «Готово» нельзя; бухгалтер этап менеджера не заполнит.
     const early = await forward(t, as.manager, sub(order), stageIds.schet);
     expect(early.statusCode).toBe(422);
     expect(early.json().fields[fields.items.id]).toBe('Обязательное поле');
@@ -227,7 +227,7 @@ describe('движение по схеме', () => {
       status: { name: 'Ждём оплату' },
     });
 
-    // Переход не по схеме — ошибка; бухгалтер выставляет счёт и выбирает ветку «Закупка».
+    // Переход не по схеме – ошибка; бухгалтер выставляет счёт и выбирает ветку «Закупка».
     order = (
       await save(t, as.buh, sub(order), stageIds.schet, { [fields.invoice.id]: '17' })
     ).json();
@@ -255,7 +255,7 @@ describe('движение по схеме', () => {
     expect(order.state).toBe('archived');
     expect(sub(order)).toMatchObject({ state: 'archived', currentStageId: null, cancelled: false });
 
-    // В архиве — только чтение.
+    // В архиве – только чтение.
     expect(
       (await save(t, as.sklad, sub(order), stageIds.otgruzka, { [fields.shipped.id]: false }))
         .statusCode,
@@ -266,7 +266,7 @@ describe('движение по схеме', () => {
     expect(moves).toEqual([null, 'Отгрузка', 'Закупка', 'Счёт']);
   });
 
-  it('«Вернуть» — на этап, с которого пришёл; повторно — дальше назад; значения целы', async () => {
+  it('«Вернуть» – на этап, с которого пришёл; повторно – дальше назад; значения целы', async () => {
     const office = await setupOffice();
     const { t, as, fields, stageIds } = office;
     let order = await atPurchase(office);
@@ -307,7 +307,7 @@ describe('движение по схеме', () => {
     expect((await back(t, as.manager, sub(order))).statusCode).toBe(200);
   });
 
-  it('чужая правка не перезаписывается: устаревшая версия подзаказа — 409', async () => {
+  it('чужая правка не перезаписывается: устаревшая версия подзаказа – 409', async () => {
     const office = await setupOffice();
     const { t, as, fields, stageIds } = office;
     const order = await newOrder(office);
@@ -427,7 +427,7 @@ describe('подзаказы', () => {
     expect(sub(order, '33201-01').currentStageId).toBe(stageIds.otgruzka);
     expect(sub(order).currentStageId).toBe(stageIds.schet);
 
-    // Склад — не исполнитель текущего этапа основного и не ответственный.
+    // Склад – не исполнитель текущего этапа основного и не ответственный.
     expect(
       (
         await create(t, as.sklad, order, {
@@ -444,7 +444,7 @@ describe('подзаказы', () => {
     expect(found.items).toHaveLength(1);
   });
 
-  it('отмена — в архив со статусом «Отменён»; вернуть из архива — по праву', async () => {
+  it('отмена – в архив со статусом «Отменён»; вернуть из архива – по праву', async () => {
     const office = await setupOffice();
     const { t, as, stageIds } = office;
     let order = await atInvoice(office);
@@ -485,7 +485,7 @@ describe('подзаказы', () => {
       });
     expect((await unarchive(as.manager, sub(order))).statusCode).toBe(403);
     order = (await unarchive(as.admin, sub(order))).json();
-    // Вернулся туда, откуда отменён, со статусом этапа — «Отменён» снят.
+    // Вернулся туда, откуда отменён, со статусом этапа – «Отменён» снят.
     expect(sub(order)).toMatchObject({
       state: 'active',
       currentStageId: stageIds.schet,
@@ -495,7 +495,7 @@ describe('подзаказы', () => {
     expect(order.state).toBe('active');
   });
 
-  it('статус меняет исполнитель текущего этапа или ответственный; «Отменён» — только отменой', async () => {
+  it('статус меняет исполнитель текущего этапа или ответственный; «Отменён» – только отменой', async () => {
     const office = await setupOffice();
     const { t, as } = office;
     let order = await atInvoice(office);
@@ -536,7 +536,7 @@ describe('подзаказы', () => {
 });
 
 describe('списки и видимость', () => {
-  it('без права «видеть все» — ответственный и исполнители этапов схемы; чужой — 404', async () => {
+  it('без права «видеть все» – ответственный и исполнители этапов схемы; чужой – 404', async () => {
     const office = await setupOffice();
     const { t, as } = office;
     const order = await newOrder(office);
@@ -549,7 +549,7 @@ describe('списки и видимость', () => {
     }
   });
 
-  it('мои задачи: подзаказы, текущий этап которых — мой', async () => {
+  it('мои задачи: подзаказы, текущий этап которых – мой', async () => {
     const office = await setupOffice();
     const { t, as, stageIds } = office;
     const order = await atInvoice(office);
@@ -569,7 +569,7 @@ describe('списки и видимость', () => {
     expect(await count(as.buh)).toBe(2);
     expect(await count(as.zakup)).toBe(0);
     const tasks = (await t.app.inject({ url: '/api/orders?tasks=true', headers: as.buh })).json();
-    // «Мои задачи» — плоский список: строка на каждый подзаказ.
+    // «Мои задачи» – плоский список: строка на каждый подзаказ.
     expect(tasks.flat).toBe(true);
     expect(
       tasks.items.map((item: { subOrders: { number: string }[] }) => item.subOrders[0]?.number),
@@ -662,7 +662,7 @@ describe('файлы заказа', () => {
     expect(response.statusCode).toBe(403);
   });
 
-  it('скачивание: видящему заказ — с правильным именем, чужому — 404; в поле один файл', async () => {
+  it('скачивание: видящему заказ – с правильным именем, чужому – 404; в поле один файл', async () => {
     const office = await setupOffice();
     const { t, as, fields, stageIds } = office;
     const order = await atInvoice(office);

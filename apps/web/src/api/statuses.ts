@@ -17,7 +17,7 @@ export function useStatuses() {
   });
 }
 
-/** Статусы видны в заказах и этапах — после правок перечитывается и это. */
+/** Статусы видны в заказах и этапах – после правок перечитывается и это. */
 function useInvalidate() {
   const client = useQueryClient();
   return () => {

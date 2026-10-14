@@ -8,8 +8,8 @@ import { isApiError } from './api/client.ts';
 import { router } from './app/router.tsx';
 import './index.css';
 
-// Сессия истекла на любом запросе (401) — «не вошёл», страница уйдёт на вход. Сервер требует
-// сменить временный пароль — перечитываем сотрудника, страница уйдёт на смену пароля.
+// Сессия истекла на любом запросе (401) – «не вошёл», страница уйдёт на вход. Сервер требует
+// сменить временный пароль – перечитываем сотрудника, страница уйдёт на смену пароля.
 const onError = (error: unknown) => {
   if (isApiError(error, 401)) queryClient.setQueryData(meKey, null);
   else if (isApiError(error, 403) && error.code === PASSWORD_CHANGE_REQUIRED) {

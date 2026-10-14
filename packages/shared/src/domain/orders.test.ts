@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { previousStage, routeStack, tailSuffix } from './orders.ts';
 
 describe('путь подзаказа', () => {
-  it('вперёд кладёт этап, возврат снимает; «Вернуть» — на предыдущий', () => {
+  it('вперёд кладёт этап, возврат снимает; «Вернуть» – на предыдущий', () => {
     const moves = [
       { kind: 'start', fromStageId: null, toStageId: 1 },
       { kind: 'forward', fromStageId: 1, toStageId: 2 },
@@ -14,7 +14,7 @@ describe('путь подзаказа', () => {
     expect(previousStage(moves.slice(0, 1))).toBeNull();
   });
 
-  it('в архив — как шаг вперёд; из архива — туда, откуда ушёл', () => {
+  it('в архив – как шаг вперёд; из архива – туда, откуда ушёл', () => {
     const moves = [
       { kind: 'start', fromStageId: null, toStageId: 4 },
       { kind: 'forward', fromStageId: 4, toStageId: 5 },
@@ -27,7 +27,7 @@ describe('путь подзаказа', () => {
     ]);
   });
 
-  it('хвосты: к суффиксу родителя — дефис и две цифры', () => {
+  it('хвосты: к суффиксу родителя – дефис и две цифры', () => {
     expect(tailSuffix('', 1)).toBe('-01');
     expect(tailSuffix('R', 12)).toBe('R-12');
   });

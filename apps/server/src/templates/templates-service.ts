@@ -1,4 +1,4 @@
-// Шаблоны схем — этапы из библиотеки и переходы между ними (PLAN.md §3.5, REWORK.md §4.3).
+// Шаблоны схем – этапы из библиотеки и переходы между ними (PLAN.md §3.5, REWORK.md §4.3).
 import {
   type createTemplateRequestSchema,
   schemeProblem,
@@ -35,7 +35,7 @@ function findActiveByName(tx: Tx | AppDb, name: string, exceptId?: number) {
 
 /**
  * Этапы схемы существуют и не в архиве, переходы складываются в схему (schemeProblem).
- * Возвращает названия по порядку — для журнала.
+ * Возвращает названия по порядку – для журнала.
  */
 function requireValidScheme(tx: Tx, input: TemplateStageInput[]): string[] {
   const ids = input.map((stage) => stage.stageId);
@@ -49,7 +49,7 @@ function requireValidScheme(tx: Tx, input: TemplateStageInput[]): string[] {
   );
   const names = ids.map((id) => {
     const stage = found.get(id);
-    if (!stage) throw fieldError('stages', 'Этап не найден — возможно, его удалили');
+    if (!stage) throw fieldError('stages', 'Этап не найден – возможно, его удалили');
     if (stage.archivedAt !== null) throw fieldError('stages', `Этап «${stage.name}» в архиве`);
     return stage.name;
   });
@@ -158,7 +158,7 @@ export class TemplatesService {
       const hasEdits = Object.values(edits).some((value) => value !== undefined);
 
       if (archived !== undefined && hasEdits) {
-        throw new HttpError(422, 'Архивирование — отдельным запросом, без других правок.');
+        throw new HttpError(422, 'Архивирование – отдельным запросом, без других правок.');
       }
       if (archived === true && current.archivedAt === null) {
         return this.setArchived(tx, current, true, actor);
@@ -168,7 +168,7 @@ export class TemplatesService {
       }
       if (!hasEdits) return;
       if (current.archivedAt !== null) {
-        throw new HttpError(409, 'Схема в архиве — чтобы изменить её, сначала восстановите.');
+        throw new HttpError(409, 'Схема в архиве – чтобы изменить её, сначала восстановите.');
       }
 
       const patch: Partial<typeof templates.$inferInsert> = {};
@@ -214,7 +214,7 @@ export class TemplatesService {
         tx.select({ count: count() }).from(orders).where(eq(orders.templateId, id)).get()?.count ??
         0;
       if (used > 0) {
-        throw new HttpError(409, 'По схеме уже есть заказы — её можно только отправить в архив.');
+        throw new HttpError(409, 'По схеме уже есть заказы – её можно только отправить в архив.');
       }
       // Этапы схемы удаляются каскадом; сами этапы остаются в библиотеке.
       tx.delete(templates).where(eq(templates.id, id)).run();
@@ -234,7 +234,7 @@ export class TemplatesService {
       if (findActiveByName(tx, template.name, template.id)) {
         throw new HttpError(
           409,
-          `Уже есть действующая схема «${template.name}» — переименуйте одну из них.`,
+          `Уже есть действующая схема «${template.name}» – переименуйте одну из них.`,
         );
       }
       // Пока схема лежала в архиве, её этапы могли тоже уйти в архив.

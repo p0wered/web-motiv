@@ -10,7 +10,7 @@ import { createField, FIELD_TYPE_OPTIONS } from './field-types.ts';
 interface FieldBuilderProps {
   fields: StageField[];
   onChange: (fields: StageField[]) => void;
-  /** Ошибки по номеру поля — показываются после попытки сохранить. */
+  /** Ошибки по номеру поля – показываются после попытки сохранить. */
   errors: Map<number, string>;
 }
 
@@ -28,7 +28,7 @@ export function FieldBuilder({ fields, onChange, errors }: FieldBuilderProps) {
     <div className="flex flex-col gap-2">
       {fields.length === 0 ? (
         <p className="px-1 py-2 text-[13px] text-subtle">
-          Полей нет — исполнитель просто отметит этап «Готово».
+          Полей нет – исполнитель просто отметит этап «Готово».
         </p>
       ) : (
         <SortableList
@@ -39,7 +39,7 @@ export function FieldBuilder({ fields, onChange, errors }: FieldBuilderProps) {
           itemClassName={(dragging, index) =>
             cx(
               'rounded-xl',
-              // Линия между полями — сверху у каждого, кроме первого; у перетаскиваемого — тень.
+              // Линия между полями – сверху у каждого, кроме первого; у перетаскиваемого – тень.
               index > 0 &&
                 !dragging &&
                 'before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-line',

@@ -21,7 +21,7 @@ const REFRESH_MS = 30_000;
 
 const orderKey = (id: number) => ['order', id] as const;
 
-/** Список заказов: страница по фильтрам и сортировке; при смене — прежняя видна до ответа. */
+/** Список заказов: страница по фильтрам и сортировке; при смене – прежняя видна до ответа. */
 export function useOrders(query: OrderListQuery) {
   return useQuery({
     queryKey: ['orders', 'list', query],
@@ -75,7 +75,7 @@ export function useDirectory() {
   });
 }
 
-/** Свежий заказ — сразу в кэш карточки; списки и счётчик задач перечитываются. */
+/** Свежий заказ – сразу в кэш карточки; списки и счётчик задач перечитываются. */
 function useApplyOrder() {
   const client = useQueryClient();
   return (order: Order) => {
@@ -128,7 +128,7 @@ export const useSaveStage = (subId: number, stageId: number) =>
     post<{ version: number; values: StageValues }>(`/sub-orders/${subId}/stages/${stageId}`, 'PUT'),
   );
 
-/** «Готово»: `toStageId = null` — в архив. */
+/** «Готово»: `toStageId = null` – в архив. */
 export const useForward = (subId: number) =>
   useOrderMutation(
     post<{ version: number; toStageId: number | null }>(`/sub-orders/${subId}/forward`),

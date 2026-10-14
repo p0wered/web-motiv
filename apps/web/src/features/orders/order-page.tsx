@@ -21,10 +21,10 @@ import { StagePanel } from './stage-panel.tsx';
 import { defaultStageId } from './sub-order.ts';
 
 /**
- * Карточка заказа (REWORK.md §5.3): переключатель подзаказов; слева — этапы схемы и путь
- * выбранного подзаказа, в центре — выбранный этап и документы подзаказа, справа — заказ,
- * финансы и лента. Действия — меню в шапке. Выбор подзаказа и этапа хранится в адресе
- * (?sub=, ?stage=); по умолчанию — основной подзаказ на текущем этапе.
+ * Карточка заказа (REWORK.md §5.3): переключатель подзаказов; слева – этапы схемы и путь
+ * выбранного подзаказа, в центре – выбранный этап, документы подзаказа и лента, справа – заказ
+ * и финансы. Действия – меню в шапке. Выбор подзаказа и этапа хранится в адресе
+ * (?sub=, ?stage=); по умолчанию – основной подзаказ на текущем этапе.
  */
 export function OrderPage() {
   const id = Number(useParams().id);
@@ -84,7 +84,7 @@ export function OrderPage() {
       )}
       {data && sub && (
         <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_320px]">
-          {/* Прилипает только в три колонки: в две под ним идут шапка и история во всю ширину. */}
+          {/* Прилипает только в три колонки: в две под ним идут заказ и финансы во всю ширину. */}
           <div className="xl:sticky xl:top-6">
             <StageList
               order={data}
@@ -107,11 +107,11 @@ export function OrderPage() {
               />
             )}
             {data.state !== 'draft' && <DocumentsSection order={data} sub={sub} />}
+            <OrderFeed order={data} />
           </div>
           <div className="flex flex-col gap-6 lg:col-span-2 xl:col-span-1">
             <OrderInfo order={data} sub={sub} />
             {data.state !== 'draft' && <FinanceSection order={data} />}
-            <OrderFeed order={data} />
           </div>
         </div>
       )}
@@ -182,10 +182,10 @@ function DraftPanel({ order }: { order: Order }) {
   return (
     <div className={cx(CARD, 'flex flex-wrap items-center gap-x-6 gap-y-3 p-4')}>
       <div className="min-w-0 flex-1 basis-80">
-        <p className="text-sm font-medium text-fg">Черновик — его видите только вы</p>
+        <p className="text-sm font-medium text-fg">Черновик – его видите только вы</p>
         <p className="mt-0.5 text-[13px] text-subtle">
           Когда всё готово, запустите заказ: он получит системный ID и встанет на этап «
-          {first?.name ?? '—'}».
+          {first?.name ?? '–'}».
         </p>
       </div>
       {order.canStart && (

@@ -24,7 +24,7 @@ ensureSystemStatuses(db);
 ensureDefaultCurrency(db);
 if (!hasUsers(db)) {
   // ДЕМО-TIMEWEB: на Timeweb App Platform нет консоли для `seed-demo`, а база пересоздаётся при
-  // каждом деплое — заполняем её демо-данными при запуске. Убрать до релиза.
+  // каждом деплое – заполняем её демо-данными при запуске. Убрать до релиза.
   if (config.demoPassword) {
     try {
       const result = await seedDemo(db, hasher, paths, { password: config.demoPassword });

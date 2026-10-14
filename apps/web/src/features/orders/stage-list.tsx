@@ -19,7 +19,7 @@ const STATE_TEXT: Record<StageState, string> = {
   pending: 'не пройден',
 };
 
-/** Этапы схемы заказа и путь выбранного подзаказа по ним; выбранный этап — справа. */
+/** Этапы схемы заказа и путь выбранного подзаказа по ним; выбранный этап – справа. */
 export function StageList({
   order,
   sub,
@@ -44,14 +44,14 @@ export function StageList({
         {order.stages.map((stage, index) => {
           const selected = stage.id === selectedId;
           const own = stageState(sub, stage.id);
-          // Этап, пройденный родителем до появления подзаказа, — тоже пройден.
+          // Этап, пройденный родителем до появления подзаказа, – тоже пройден.
           const from = own === 'pending' ? inherited.get(stage.id) : undefined;
           const state = from ? 'done' : own;
           const done = own === 'done' ? completedBy(sub, stage.id) : null;
           const last = index === order.stages.length - 1;
           return (
             <li key={stage.id} className="relative">
-              {/* Линия между кружками — путь заказа. */}
+              {/* Линия между кружками – путь заказа. */}
               {(!last || sub.state === 'archived') && (
                 <span
                   aria-hidden

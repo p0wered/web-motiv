@@ -10,7 +10,7 @@ export interface Refs {
   users: Map<number, UserRef>;
 }
 
-/** Роли и сотрудники по id — для подписей в ответах. */
+/** Роли и сотрудники по id – для подписей в ответах. */
 export function loadRefs(db: Tx | AppDb): Refs {
   return {
     roles: new Map(
@@ -48,7 +48,7 @@ export function assertExecutorsExist(tx: Tx, executors: StageExecutors): void {
       .where(inArray(roles.id, executors.roleIds))
       .all();
     if (found.length !== executors.roleIds.length) {
-      throw fieldError('executors', 'Роль не найдена — возможно, её удалили');
+      throw fieldError('executors', 'Роль не найдена – возможно, её удалили');
     }
   }
   if (executors.userIds.length > 0) {
@@ -63,7 +63,7 @@ export function assertExecutorsExist(tx: Tx, executors: StageExecutors): void {
   }
 }
 
-/** Подпись исполнителей одной строкой — для журнала. */
+/** Подпись исполнителей одной строкой – для журнала. */
 export function executorsText(executors: StageExecutors, refs: Refs): string {
   const view = executorsView(executors, refs);
   return [
@@ -75,7 +75,7 @@ export function executorsText(executors: StageExecutors, refs: Refs): string {
 
 /**
  * SQL-условие «колонка executors (JSON) называет сотрудника»: среди сотрудников или его ролей.
- * Ответственного по заказу проверяет вызывающий — он знает заказ.
+ * Ответственного по заказу проверяет вызывающий – он знает заказ.
  */
 export function executorsMention(
   column: unknown,

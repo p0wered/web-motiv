@@ -15,7 +15,7 @@ import { dataPaths, ensureDataDirs } from '../paths.ts';
 import { ensureSystemStatuses } from '../statuses/statuses-service.ts';
 import { testConfig } from './test-config.ts';
 
-/** Слабые параметры scrypt — только чтобы тесты не ждали по 300 мс на пароль. */
+/** Слабые параметры scrypt – только чтобы тесты не ждали по 300 мс на пароль. */
 export const testHasher = () => new PasswordHasher({ N: 2 ** 10, r: 8, p: 1 });
 
 export const STRONG_PASSWORD = 'синий трамвай едет в депо';
@@ -29,7 +29,7 @@ export interface TestApp {
 
 export async function createTestApp(config: Partial<AppConfig> = {}): Promise<TestApp> {
   const db = openDb(':memory:');
-  // Свой каталог данных на каждое приложение — для загружаемых файлов.
+  // Свой каталог данных на каждое приложение – для загружаемых файлов.
   const dataDir = mkdtempSync(path.join(tmpdir(), 'webmotiv-test-'));
   ensureDataDirs(dataPaths(dataDir));
   // Тесты пользуются должностями из демо (Менеджер, Бухгалтер, Склад…).
@@ -50,7 +50,7 @@ export interface TestUserInput {
   isActive?: boolean;
 }
 
-/** Сотрудник прямо в БД — минуя API. */
+/** Сотрудник прямо в БД – минуя API. */
 export async function addUser(t: TestApp, input: TestUserInput): Promise<number> {
   const user = t.db
     .insert(users)

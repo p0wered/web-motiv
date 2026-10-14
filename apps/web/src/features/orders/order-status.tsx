@@ -19,7 +19,7 @@ export function SubOrderStateBadge({ sub }: { sub: Pick<SubOrderSummary, 'state'
   return null;
 }
 
-/** Кружок этапа: пройден — галочка, текущий — акцентом, впереди — номер. */
+/** Кружок этапа: пройден – галочка, текущий – акцентом, впереди – номер. */
 export function StageMarker({ state, number }: { state: StageState; number: number }) {
   return (
     <span

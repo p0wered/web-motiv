@@ -192,7 +192,7 @@ function DeleteSection({ role }: { role: Role }) {
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p className="min-w-0 flex-1 basis-64 text-[13px] text-subtle">
           {blocked
-            ? 'Роль — исполнитель этапов. Чтобы удалить её, сначала назначьте этим этапам другого исполнителя.'
+            ? 'Роль – исполнитель этапов. Чтобы удалить её, сначала назначьте этим этапам другого исполнителя.'
             : role.userCount > 0
               ? 'Сотрудники с этой ролью потеряют её права. Сами сотрудники останутся.'
               : 'Роль ни у кого не назначена.'}
@@ -231,7 +231,7 @@ export function RolePage() {
     <Page title={role?.name ?? 'Роль'} width="narrow" back={BACK}>
       {roles.isPending && <Loading />}
       {roles.isError && <LoadError error={roles.error} onRetry={() => void roles.refetch()} />}
-      {roles.data && !role && <Notice tone="error">Роль не найдена — возможно, её удалили.</Notice>}
+      {roles.data && !role && <Notice tone="error">Роль не найдена – возможно, её удалили.</Notice>}
       {role && (
         <div className="flex flex-col gap-8">
           <NameSection role={role} />

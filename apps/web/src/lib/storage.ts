@@ -1,5 +1,5 @@
 // localStorage для личных удобств (тема, раскладка, ширина панелей). Может быть недоступен
-// (приватный режим, запрет сайта) — тогда просто работаем без сохранения.
+// (приватный режим, запрет сайта) – тогда просто работаем без сохранения.
 
 export function readStored(key: string): string | null {
   try {
@@ -14,6 +14,6 @@ export function writeStored(key: string, value: string | null): void {
     if (value === null) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, value);
   } catch {
-    // Без сохранения — не страшно.
+    // Без сохранения – не страшно.
   }
 }

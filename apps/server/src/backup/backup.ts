@@ -1,5 +1,5 @@
 // Резервные копии (PLAN.md §7.6): согласованный снимок БД и файлов в каталог с датой,
-// проверка снимка, хранение N последних. Восстановление — README, раздел «Бэкапы».
+// проверка снимка, хранение N последних. Восстановление – README, раздел «Бэкапы».
 import { existsSync } from 'node:fs';
 import { chmod, copyFile, link, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -50,7 +50,7 @@ export async function createBackup(
   await mkdir(path.join(partial, 'files'), { recursive: true, mode: 0o700 });
 
   try {
-    // VACUUM INTO — снимок в одной транзакции чтения: согласован, даже пока идёт запись.
+    // VACUUM INTO – снимок в одной транзакции чтения: согласован, даже пока идёт запись.
     // Сначала БД, потом файлы: файл появляется на диске раньше записи о нём в БД.
     db.$client.prepare('VACUUM INTO ?').run(path.join(partial, 'app.sqlite'));
     await chmod(path.join(partial, 'app.sqlite'), 0o600);
@@ -69,7 +69,7 @@ export async function createBackup(
 
 /**
  * Восстановление из копии `name`. Сервер должен быть остановлен. Текущие данные не удаляются,
- * а переносятся в `before-restore-<время>` рядом — вернуть их можно так же, переносом.
+ * а переносятся в `before-restore-<время>` рядом – вернуть их можно так же, переносом.
  */
 export async function restoreBackup(
   paths: DataPaths,
@@ -89,7 +89,7 @@ export async function restoreBackup(
   if (!options.force && (await Promise.all(live.map(exists))).some(Boolean)) {
     throw new BackupError(
       'Похоже, сервер работает: рядом с БД есть файлы -wal/-shm. Остановите сервер и повторите. ' +
-        'Если он остановился аварийно — добавьте --force (эти файлы тоже уйдут в сторону).',
+        'Если он остановился аварийно – добавьте --force (эти файлы тоже уйдут в сторону).',
     );
   }
 
@@ -107,7 +107,7 @@ export async function restoreBackup(
 
 /**
  * Файлы из одного каталога в другой. Загруженные файлы не меняются, поэтому жёсткая ссылка
- * вместо копии безопасна и не занимает места; на другом диске ссылку не сделать — тогда копия.
+ * вместо копии безопасна и не занимает места; на другом диске ссылку не сделать – тогда копия.
  */
 async function linkFiles(from: string, to: string): Promise<{ count: number; bytes: number }> {
   let count = 0;
@@ -120,7 +120,7 @@ async function linkFiles(from: string, to: string): Promise<{ count: number; byt
       await link(source, destination);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT') continue; // удалили прямо сейчас — в снимке БД его уже нет
+      if (code === 'ENOENT') continue; // удалили прямо сейчас – в снимке БД его уже нет
       if (code !== 'EXDEV' && code !== 'EPERM') throw error;
       await copyFile(source, destination);
     }

@@ -10,15 +10,15 @@ export const textField = (label: string, required = false): StageField => ({
   hint: '',
 });
 
-/** id роли по названию — через API. */
+/** id роли по названию – через API. */
 export async function roleId(t: TestApp, headers: Record<string, string>, name: string) {
   const roles = (await t.app.inject({ url: '/api/roles', headers })).json();
   return roles.find((role: { name: string }) => role.name === name).id as number;
 }
 
 /**
- * Этап через API; возвращает ответ целиком. Исполнитель — роль `roleName`, сотрудники
- * `userIds`; без них — ответственный по заказу.
+ * Этап через API; возвращает ответ целиком. Исполнитель – роль `roleName`, сотрудники
+ * `userIds`; без них – ответственный по заказу.
  */
 export async function createStage(
   t: TestApp,
@@ -50,7 +50,7 @@ export async function createStage(
   });
 }
 
-/** Схема через API: список id — линейная, иначе — этапы с переходами как есть. */
+/** Схема через API: список id – линейная, иначе – этапы с переходами как есть. */
 export async function createTemplate(
   t: TestApp,
   headers: Record<string, string>,

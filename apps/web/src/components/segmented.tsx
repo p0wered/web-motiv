@@ -29,14 +29,14 @@ export function Segmented<T extends string>({
 }: SegmentedProps<T>) {
   const buttons = useRef(new Map<T, HTMLButtonElement>());
   const [thumb, setThumb] = useState<Thumb | null>(null);
-  // Первое появление подложки — без перелёта из нулевой позиции.
+  // Первое появление подложки – без перелёта из нулевой позиции.
   const [animated, setAnimated] = useState(false);
 
   useLayoutEffect(() => {
     const button = buttons.current.get(value);
     if (!button) return;
     // Ширина кнопок меняется вместе с числом в архиве, поэтому подложку пересчитываем и при ресайзе.
-    // offsetLeft/offsetWidth округляются до целых пикселей, а ширина подписи дробная —
+    // offsetLeft/offsetWidth округляются до целых пикселей, а ширина подписи дробная –
     // из-за этого подложка недотягивала до края на долю пикселя. Берём точные размеры.
     const measure = () => {
       const rect = button.getBoundingClientRect();
@@ -93,7 +93,7 @@ export function Segmented<T extends string>({
               active ? 'text-fg' : 'text-muted hover:text-fg',
             )}
           >
-            {/* Под подписью — невидимая копия жирным: ширина кнопки не меняется
+            {/* Под подписью – невидимая копия жирным: ширина кнопки не меняется
                 при выборе, и соседние элементы не сдвигаются. */}
             <span className="grid justify-items-center">
               <span aria-hidden className="invisible col-start-1 row-start-1 font-medium">

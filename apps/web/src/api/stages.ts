@@ -16,7 +16,7 @@ export function useStages() {
   });
 }
 
-/** Этапы видны и в шаблонах, и в счётчиках ролей — после правок перечитывается всё это. */
+/** Этапы видны и в шаблонах, и в счётчиках ролей – после правок перечитывается всё это. */
 function useInvalidateCatalog() {
   const client = useQueryClient();
   return () => {

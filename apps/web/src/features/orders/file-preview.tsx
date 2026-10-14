@@ -21,7 +21,7 @@ export function previewKind(file: OrderFile): PreviewKind {
   return null;
 }
 
-/** Просмотр документа во весь экран; DOC и таблицы браузер не покажет — их только скачать. */
+/** Просмотр документа во весь экран; DOC и таблицы браузер не покажет – их только скачать. */
 export function FilePreview({ file, onClose }: { file: OrderFile | null; onClose: () => void }) {
   const kind = file ? previewKind(file) : null;
   return (
@@ -69,7 +69,7 @@ export function FilePreview({ file, onClose }: { file: OrderFile | null; onClose
         )}
         {file && kind === null && (
           <div className="grid h-full place-items-center rounded-xl bg-sunken p-6 text-center text-[13px] text-subtle">
-            Этот формат браузер не показывает — скачайте файл.
+            Этот формат браузер не показывает – скачайте файл.
           </div>
         )}
       </div>

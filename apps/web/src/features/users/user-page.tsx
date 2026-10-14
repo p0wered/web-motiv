@@ -39,7 +39,7 @@ function AccountSection({ user }: { user: UserDetail }) {
     if (update.isPending) return;
     update.mutate(form, {
       onSuccess: (updated) => {
-        // Сервер обрезает пробелы — поля должны совпасть с сохранённым.
+        // Сервер обрезает пробелы – поля должны совпасть с сохранённым.
         setForm({ fullName: updated.fullName, login: updated.login });
         setSavedAt(Date.now());
       },
@@ -202,7 +202,7 @@ function AccessSection({ user }: { user: UserDetail }) {
             },
           })
         }
-        title={`Выдать временный пароль — ${user.fullName}?`}
+        title={`Выдать временный пароль – ${user.fullName}?`}
         description="Текущий пароль сотрудника перестанет работать, все его сеансы завершатся."
         confirmLabel="Выдать пароль"
         pending={reset.isPending}
@@ -212,7 +212,7 @@ function AccessSection({ user }: { user: UserDetail }) {
         open={confirm === 'block'}
         onClose={() => setConfirm(null)}
         onConfirm={() => update.mutate({ isActive: false }, { onSuccess: () => setConfirm(null) })}
-        title={`Заблокировать — ${user.fullName}?`}
+        title={`Заблокировать – ${user.fullName}?`}
         description="Сотрудник сразу потеряет доступ: его сеансы завершатся, войти снова он не сможет, пока вы его не разблокируете."
         confirmLabel="Заблокировать"
         tone="danger"

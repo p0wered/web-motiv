@@ -5,7 +5,7 @@ import { useAddComment } from '../../api/orders.ts';
 import { Button } from '../../components/button.tsx';
 import { Section } from '../../components/section.tsx';
 import { Segmented } from '../../components/segmented.tsx';
-import { Select } from '../../components/select.tsx';
+import { FilterSelect } from '../../components/filter-select.tsx';
 import { TextArea } from '../../components/textarea.tsx';
 import { cx, Field, Notice } from '../../components/ui.tsx';
 import { formatDateTime, formatMoney, shortName } from '../../lib/format.ts';
@@ -19,11 +19,11 @@ function finance(payload: Payload): string {
   return `${str(payload.kind)} ${formatMoney(Number(payload.amount ?? 0), str(payload.currency))}`;
 }
 
-/** Событие заказа коротко: номер заказа здесь не нужен — мы и так в нём. */
+/** Событие заказа коротко: номер заказа здесь не нужен – мы и так в нём. */
 function describe(event: AuditEvent): string {
   const payload = (event.payload ?? {}) as Payload;
   const sub = str(payload.subOrder);
-  // Номер подзаказа — только если он не основной.
+  // Номер подзаказа – только если он не основной.
   const of = sub && sub !== str(payload.number) ? `${sub}: ` : '';
   switch (event.action) {
     case 'order.created':
@@ -39,27 +39,27 @@ function describe(event: AuditEvent): string {
       return 'Шапка заказа изменена';
     }
     case 'order.stage_saved':
-      return `${of}«${str(payload.stage)}»: сохранено — ${list(payload.fields).join(', ')}`;
+      return `${of}«${str(payload.stage)}»: сохранено – ${list(payload.fields).join(', ')}`;
     case 'order.moved': {
       const where = (value: unknown) => (typeof value === 'string' ? `«${value}»` : 'архив');
       const comment = str(payload.comment);
       if (payload.kind === 'return') {
-        return `${of}возвращён на ${where(payload.to)}${comment ? ` — ${comment}` : ''}`;
+        return `${of}возвращён на ${where(payload.to)}${comment ? ` – ${comment}` : ''}`;
       }
       if (payload.kind === 'unarchive') return `${of}возвращён из архива на ${where(payload.to)}`;
       return `${of}${where(payload.from)} → ${where(payload.to)}`;
     }
     case 'order.sub_order_created':
-      return `${payload.kind === 'split' ? 'Выделена часть' : 'Создан хвост'} ${sub} — с этапа «${str(payload.stage)}»`;
+      return `${payload.kind === 'split' ? 'Выделена часть' : 'Создан хвост'} ${sub} – с этапа «${str(payload.stage)}»`;
     case 'order.status_changed': {
       const name = (value: unknown) => (typeof value === 'string' ? `«${value}»` : 'нет');
       return `${of}статус ${name(payload.to)}`;
     }
     case 'order.cancelled':
-      return `Отменено: ${list(payload.subOrders).join(', ')}${str(payload.reason) ? ` — ${str(payload.reason)}` : ''}`;
+      return `Отменено: ${list(payload.subOrders).join(', ')}${str(payload.reason) ? ` – ${str(payload.reason)}` : ''}`;
     case 'order.file_uploaded': {
       const version =
-        Number(payload.version ?? 1) > 1 ? ` — версия ${String(payload.version)}` : '';
+        Number(payload.version ?? 1) > 1 ? ` – версия ${String(payload.version)}` : '';
       if (payload.finance) return `Финансы: прикреплён файл ${str(payload.name)}`;
       return `${of}«${str(payload.stage)}»: прикреплён файл ${str(payload.name)}${version}`;
     }
@@ -67,11 +67,11 @@ function describe(event: AuditEvent): string {
       if (payload.finance) return `Финансы: удалён файл ${str(payload.name)}`;
       return `${of}«${str(payload.stage)}»: удалён файл ${str(payload.name)}`;
     case 'order.finance_added':
-      return `${finance(payload)} — внесено`;
+      return `${finance(payload)} – внесено`;
     case 'order.finance_updated':
-      return `${finance(payload)} — изменено`;
+      return `${finance(payload)} – изменено`;
     case 'order.finance_deleted':
-      return `${finance(payload)} — удалено`;
+      return `${finance(payload)} – удалено`;
     case 'order.file_downloaded':
       return `${payload.inline ? 'Открыт' : 'Скачан'} файл ${str(payload.name)}`;
     default:
@@ -88,8 +88,8 @@ type Item =
 type Filter = 'all' | 'comments';
 
 /**
- * Лента заказа: события и комментарии вперемешку, от новых к старым. Просмотры файлов — тоже
- * здесь, приглушённо; о комментариях журнал помнит отдельно — в ленте они только раз.
+ * Лента заказа: события и комментарии вперемешку, от новых к старым. Просмотры файлов – тоже
+ * здесь, приглушённо; о комментариях журнал помнит отдельно – в ленте они только раз.
  */
 const FEED_PAGE = 15;
 
@@ -197,49 +197,49 @@ function Composer({ order }: { order: Order }) {
     );
   };
 
+  const empty = text.trim() === '';
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-2">
       <Field label="Комментарий">
         {({ id }) => (
-          <TextArea
-            id={id}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              // Ctrl/⌘ + Enter — отправить, как в мессенджерах.
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event);
-            }}
-          />
+          <>
+            <TextArea
+              id={id}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                // Ctrl/⌘ + Enter – отправить, как в мессенджерах.
+                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event);
+              }}
+              className="pr-12"
+            />
+            {/* Отправка – внутри поля, в правом нижнем углу: под полем не остаётся пустой строки. */}
+            <Button
+              variant={empty ? 'ghost' : 'primary'}
+              type="submit"
+              icon={Send}
+              aria-label="Отправить"
+              title="Отправить (Ctrl/⌘ + Enter)"
+              disabled={add.isPending || empty}
+              className="absolute right-1.5 bottom-1.5 size-9"
+            />
+          </>
         )}
       </Field>
-      <div className="flex items-center justify-end gap-2">
-        {order.subOrders.length > 1 && (
-          <div className="relative min-w-0 flex-1">
-            <Select
-              id="comment-sub-order"
-              aria-label="К чему комментарий"
-              value={subOrderId}
-              options={[
-                { value: '', label: 'К заказу' },
-                ...order.subOrders.map((sub) => ({
-                  value: String(sub.id),
-                  label: `К ${sub.number}`,
-                })),
-              ]}
-              onChange={setSubOrderId}
-              className="h-9! pt-0! text-[13px]"
-            />
-          </div>
-        )}
-        <Button
-          variant="primary"
-          type="submit"
-          icon={Send}
-          disabled={add.isPending || text.trim() === ''}
-        >
-          Отправить
-        </Button>
-      </div>
+      {order.subOrders.length > 1 && (
+        <div className="flex">
+          <FilterSelect
+            label="Про подзаказ"
+            value={subOrderId}
+            onChange={setSubOrderId}
+            onCard
+            options={[
+              { value: '', label: 'Про заказ целиком' },
+              ...order.subOrders.map((sub) => ({ value: String(sub.id), label: sub.number })),
+            ]}
+          />
+        </div>
+      )}
       {add.isError && <Notice tone="error">{add.error.message}</Notice>}
     </form>
   );

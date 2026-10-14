@@ -16,7 +16,7 @@ export function useRoles() {
   });
 }
 
-/** Права могли поменяться у самого вошедшего — его данные тоже перечитываются. */
+/** Права могли поменяться у самого вошедшего – его данные тоже перечитываются. */
 function useInvalidateRoles() {
   const client = useQueryClient();
   return () => {

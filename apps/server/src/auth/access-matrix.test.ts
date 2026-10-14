@@ -1,5 +1,5 @@
 // Матрица доступа (PLAN.md §7.2): каждый маршрут API × роль → пускает или нет.
-// Новый маршрут без строки здесь роняет первый тест — доступ нужно продумать явно.
+// Новый маршрут без строки здесь роняет первый тест – доступ нужно продумать явно.
 import { describe, expect, it } from 'vitest';
 import { addUser, createTestApp, CSRF, loginAs, type TestApp } from '../test-support/test-app.ts';
 import type { Access } from './access.ts';

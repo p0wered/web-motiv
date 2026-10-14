@@ -10,8 +10,8 @@ interface RoleChecklistProps {
 }
 
 /**
- * Роли сотрудника флажками; под каждой — что она даёт. Роль с правами, которых нет у вас самих,
- * назначить или снять нельзя (сервер тоже не даст) — такой флажок неактивен.
+ * Роли сотрудника флажками; под каждой – что она даёт. Роль с правами, которых нет у вас самих,
+ * назначить или снять нельзя (сервер тоже не даст) – такой флажок неактивен.
  */
 export function RoleChecklist({ value, onChange }: RoleChecklistProps) {
   const me = useCurrentUser();
@@ -20,7 +20,7 @@ export function RoleChecklist({ value, onChange }: RoleChecklistProps) {
   if (roles.isError) return <LoadError error={roles.error} onRetry={() => void roles.refetch()} />;
   if (roles.data.length === 0) {
     return (
-      <p className="px-1 text-[13px] text-subtle">Ролей нет — создайте их в разделе «Роли».</p>
+      <p className="px-1 text-[13px] text-subtle">Ролей нет – создайте их в разделе «Роли».</p>
     );
   }
   return (

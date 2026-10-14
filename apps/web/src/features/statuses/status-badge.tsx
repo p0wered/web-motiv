@@ -14,7 +14,7 @@ export function StatusBadge({ status }: { status: Pick<StatusRef, 'name' | 'colo
   );
 }
 
-/** Цветная точка — образец цвета в выборе и короткая отметка статуса. */
+/** Цветная точка – образец цвета в выборе и короткая отметка статуса. */
 export function StatusDot({ color, className }: { color: StatusColor; className?: string }) {
   return (
     <span

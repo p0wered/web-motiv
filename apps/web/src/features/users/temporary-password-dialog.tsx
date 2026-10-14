@@ -11,7 +11,7 @@ interface TemporaryPasswordDialogProps {
   login: string;
 }
 
-/** Временный пароль показывается один раз — здесь; дальше его нигде не увидеть. */
+/** Временный пароль показывается один раз – здесь; дальше его нигде не увидеть. */
 export function TemporaryPasswordDialog({
   open,
   onClose,
@@ -28,7 +28,7 @@ export function TemporaryPasswordDialog({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Буфер обмена недоступен (страница не по HTTPS) — пароль можно выделить вручную.
+      // Буфер обмена недоступен (страница не по HTTPS) – пароль можно выделить вручную.
     }
   };
 

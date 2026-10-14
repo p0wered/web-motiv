@@ -1,4 +1,4 @@
-// Схема — этапы и переходы между ними (REWORK.md §4.3). Проверка общая для сервера и редактора.
+// Схема – этапы и переходы между ними (REWORK.md §4.3). Проверка общая для сервера и редактора.
 
 export interface SchemeStage {
   id: number;
@@ -9,8 +9,8 @@ export interface SchemeStage {
 }
 
 /**
- * Почему схема не годится — или `null`. Первый этап — вход; из каждого этапа должен быть путь
- * в архив, и до каждого — путь от первого. Циклы допустимы.
+ * Почему схема не годится – или `null`. Первый этап – вход; из каждого этапа должен быть путь
+ * в архив, и до каждого – путь от первого. Циклы допустимы.
  */
 export function schemeProblem(
   stages: readonly SchemeStage[],
@@ -60,7 +60,7 @@ export function schemeProblem(
   return null;
 }
 
-/** Линейная схема: каждый этап ведёт на следующий, последний — в архив. */
+/** Линейная схема: каждый этап ведёт на следующий, последний – в архив. */
 export function linearScheme(ids: readonly number[]): SchemeStage[] {
   return ids.map((id, index) => {
     const following = ids[index + 1];

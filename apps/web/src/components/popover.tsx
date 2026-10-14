@@ -2,7 +2,7 @@ import { type RefObject, useCallback, useLayoutEffect, useState } from 'react';
 import { cx } from './ui.tsx';
 
 type Placement = 'bottom' | 'top';
-/** От какого края поля панель: `start` — растёт вправо, `end` — прижата справа и растёт влево. */
+/** От какого края поля панель: `start` – растёт вправо, `end` – прижата справа и растёт влево. */
 type Align = 'start' | 'end';
 
 /** Отступ панели от края области контента. */
@@ -15,7 +15,7 @@ const EDGE = 8;
  *
  * Скрытая панель тоже занимает место: если она шире поля и вылезает за правый край, у области
  * контента появляется горизонтальная прокрутка. Поэтому такая панель прижимается к правому краю
- * поля — пересчёт при изменении ширины панели (пункты приходят с сервера) и области.
+ * поля – пересчёт при изменении ширины панели (пункты приходят с сервера) и области.
  */
 export function usePopover(
   anchorRef: RefObject<HTMLElement | null>,
@@ -34,7 +34,7 @@ export function usePopover(
       const rect = anchor.getBoundingClientRect();
       const right = area.getBoundingClientRect().left + area.clientWidth - EDGE;
       const overflows = rect.left + panel.offsetWidth > right;
-      // Влево — только если там есть место; иначе пусть лучше вылезает вправо.
+      // Влево – только если там есть место; иначе пусть лучше вылезает вправо.
       setAlign(overflows && rect.right - panel.offsetWidth >= EDGE ? 'end' : 'start');
     };
     measure();
@@ -66,7 +66,7 @@ export function popoverSurface(open: boolean): string {
     'absolute z-30 rounded-2xl bg-surface p-1.5 shadow-popover dark:ring-1 dark:ring-line',
     'duration-150 ease-out motion-reduce:transition-none',
     // Видимой панель становится сразу (в первом кадре перехода она ещё hidden, и в неё
-    // нельзя перевести фокус), а скрывается — после того, как погаснет.
+    // нельзя перевести фокус), а скрывается – после того, как погаснет.
     open
       ? 'visible scale-100 opacity-100 transition-[opacity,scale]'
       : 'invisible scale-[0.97] opacity-0 transition-[opacity,scale,visibility]',
@@ -98,7 +98,7 @@ export function popoverClasses(
   return cx(popoverSurface(open), 'min-w-full', popoverPosition(placement, align), className);
 }
 
-/** Прокрутить список так, чтобы пункт был виден (или стоял по центру — при открытии). */
+/** Прокрутить список так, чтобы пункт был виден (или стоял по центру – при открытии). */
 export function scrollIntoList(list: HTMLElement, item: HTMLElement, center = false) {
   const top = item.offsetTop;
   const bottom = top + item.offsetHeight;

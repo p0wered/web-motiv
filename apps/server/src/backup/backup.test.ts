@@ -38,13 +38,13 @@ describe('резервные копии', () => {
     ).rejects.toBeInstanceOf(BackupError);
   });
 
-  it('восстановление: только при остановленном сервере, прежние данные — в сторону', async () => {
+  it('восстановление: только при остановленном сервере, прежние данные – в сторону', async () => {
     const { db, paths, dir } = await seeded();
     await createBackup(db, paths, { dir, keep: 5, now: at('5T03:00:00') });
     const customer = db.select().from(orders).where(eq(orders.id, 1)).get()?.customer;
     db.update(orders).set({ customer: 'Испорчено' }).where(eq(orders.id, 1)).run();
 
-    // БД открыта — рядом -wal/-shm: восстанавливать нельзя.
+    // БД открыта – рядом -wal/-shm: восстанавливать нельзя.
     await expect(restoreBackup(paths, dir, '2026-10-05_030000')).rejects.toThrow(/работает/);
     db.$client.close();
     await expect(restoreBackup(paths, dir, '../etc')).rejects.toBeInstanceOf(BackupError);

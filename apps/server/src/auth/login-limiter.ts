@@ -1,9 +1,9 @@
 // Ограничение попыток входа (PLAN.md §7.1): по IP и по логину, с нарастающей паузой вместо
-// вечной блокировки — иначе злоумышленник мог бы заблокировать чужую учётку. Хранится в памяти:
-// сервер один, а после перезапуска начать заново — нормально.
+// вечной блокировки – иначе злоумышленник мог бы заблокировать чужую учётку. Хранится в памяти:
+// сервер один, а после перезапуска начать заново – нормально.
 
 export interface LimiterOptions {
-  /** Сколько неудачных попыток подряд проходит без паузы — для логина и для IP. */
+  /** Сколько неудачных попыток подряд проходит без паузы – для логина и для IP. */
   freeAttempts: { login: number; ip: number };
   /** Пауза после первой попытки сверх бесплатных; дальше удваивается. */
   baseDelayMs: number;
@@ -15,7 +15,7 @@ export interface LimiterOptions {
 }
 
 export const DEFAULT_LIMITER_OPTIONS: LimiterOptions = {
-  // Весь офис может выходить в интернет с одного IP — ему нужен запас побольше.
+  // Весь офис может выходить в интернет с одного IP – ему нужен запас побольше.
   freeAttempts: { login: 5, ip: 20 },
   baseDelayMs: 30_000,
   maxDelayMs: 15 * 60_000,
@@ -42,7 +42,7 @@ export class LoginLimiter {
     this.options = options;
   }
 
-  /** Сколько секунд ждать до следующей попытки; 0 — можно сейчас. */
+  /** Сколько секунд ждать до следующей попытки; 0 – можно сейчас. */
   retryAfterSeconds(keys: LimiterKey[], now = Date.now()): number {
     let until = 0;
     for (const key of keys) {
@@ -63,7 +63,7 @@ export class LoginLimiter {
         const delay = Math.min(this.options.baseDelayMs * 2 ** (over - 1), this.options.maxDelayMs);
         entry.blockedUntil = now + delay;
       }
-      // Свежая запись — в конец: Map упорядочена по последней ошибке.
+      // Свежая запись – в конец: Map упорядочена по последней ошибке.
       this.entries.delete(id);
       this.entries.set(id, entry);
     }

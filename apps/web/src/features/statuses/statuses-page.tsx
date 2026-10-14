@@ -21,7 +21,7 @@ import { Page } from '../../components/page.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { EmptyState, LoadError, Loading } from '../../components/status.tsx';
 import { CARD, cx, Field, Notice } from '../../components/ui.tsx';
-import { StatusBadge, StatusDot } from './status-badge.tsx';
+import { StatusBadge } from './status-badge.tsx';
 
 type View = 'active' | 'archived';
 
@@ -214,23 +214,19 @@ function StatusDialog({ status, onClose }: { status: Status | null; onClose: () 
               type="button"
               role="radio"
               aria-checked={color === item}
-              title={STATUS_COLOR_LABELS[item]}
+              data-status={item}
               onClick={() => setColor(item)}
               className={cx(
-                'flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-[13px] transition-colors duration-100',
+                'flex h-7 cursor-pointer items-center gap-1.5 rounded-full border bg-(--st-bg) px-3 text-[13px] font-medium text-(--st-fg) transition-colors duration-100',
                 color === item
-                  ? 'border-accent bg-accent-soft text-fg'
-                  : 'border-line text-muted hover:bg-row-hover',
+                  ? 'border-(--st-dot)'
+                  : 'border-transparent hover:border-(--st-dot)/40',
               )}
             >
-              <StatusDot color={item} />
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-(--st-dot)" />
               {STATUS_COLOR_LABELS[item]}
             </button>
           ))}
-        </div>
-        <div className="flex items-center gap-2 text-[13px] text-subtle">
-          Так будет выглядеть:
-          <StatusBadge status={{ name: name.trim() || 'Статус', color }} />
         </div>
         {mutation.isError && !isApiError(mutation.error, 422) && (
           <Notice tone="error">{mutation.error.message}</Notice>

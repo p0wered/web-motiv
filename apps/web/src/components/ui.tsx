@@ -2,7 +2,7 @@ import { type ReactNode, useId } from 'react';
 
 const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(' ');
 
-/** Блок интерфейса («бенто»): поиск, таблицы, разделы настроек — на сером фоне страницы. */
+/** Блок интерфейса («бенто»): поиск, таблицы, разделы настроек – на сером фоне страницы. */
 export const CARD = 'rounded-2xl bg-surface border border-line';
 
 interface FieldProps {
@@ -12,7 +12,7 @@ interface FieldProps {
   children: (props: { id: string; describedBy: string | undefined; invalid: boolean }) => ReactNode;
 }
 
-// Подпись лежит внутри поля: у пустого поля без фокуса — по центру, как placeholder;
+// Подпись лежит внутри поля: у пустого поля без фокуса – по центру, как placeholder;
 // в фокусе или с введённым значением уменьшается и уезжает наверх. Для select и полей
 // времени :placeholder-shown не срабатывает, поэтому у них подпись всегда наверху.
 const FIELD_LABEL =

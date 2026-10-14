@@ -69,7 +69,7 @@ export function registerOrdersRoutes(
     orders.list(parseParams(ordersQuerySchema, request.query), viewerOf(request)),
   );
 
-  // Названия этапов библиотеки — для фильтра «этап» в списке; сама библиотека — у настройщиков.
+  // Названия этапов библиотеки – для фильтра «этап» в списке; сама библиотека – у настройщиков.
   api.get('/orders/stage-options', anyone, async () => orders.stageOptions());
 
   api.get('/orders/tasks/count', anyone, async (request) => ({
@@ -91,7 +91,7 @@ export function registerOrdersRoutes(
     return orders.update(id, parseInput(updateOrderRequestSchema, request.body), viewerOf(request));
   });
 
-  // Черновик запускает и удаляет только автор — других черновик не видит.
+  // Черновик запускает и удаляет только автор – других черновик не видит.
   api.post('/orders/:id/start', anyone, async (request) => {
     const { id } = parseParams(idParamsSchema, request.params);
     const { version } = parseInput(orderVersionRequestSchema, request.body);
@@ -151,7 +151,7 @@ export function registerOrdersRoutes(
     );
   });
 
-  /** Файл из multipart-запроса — в нужное место; ответ — свежий заказ. */
+  /** Файл из multipart-запроса – в нужное место; ответ – свежий заказ. */
   const receive = async (request: FastifyRequest, reply: FastifyReply, target: UploadTarget) => {
     if (!request.isMultipart()) throw new HttpError(415, 'Ожидается файл.');
     const data = await request.file({ limits: { fileSize: FILE_SIZE_LIMIT, files: 1 } });
@@ -178,13 +178,13 @@ export function registerOrdersRoutes(
     },
   );
 
-  // Новая версия документа: подзаказа — тому, кто с ним сейчас работает; вложения — по праву.
+  // Новая версия документа: подзаказа – тому, кто с ним сейчас работает; вложения – по праву.
   api.post('/files/:fileId/versions', anyone, async (request, reply) => {
     const { fileId } = parseParams(fileParamsSchema, request.params);
     return receive(request, reply, { kind: 'version', fileId });
   });
 
-  // Финансы: видят все, кто видит заказ; вносят и правят — с правом, при любом этапе.
+  // Финансы: видят все, кто видит заказ; вносят и правят – с правом, при любом этапе.
   const financeAccess = { config: { access: 'finance.edit' as const } };
 
   api.post('/orders/:id/finance', financeAccess, async (request, reply) => {

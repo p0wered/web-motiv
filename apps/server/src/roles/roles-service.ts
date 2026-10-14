@@ -19,7 +19,7 @@ import type { Actor } from '../users/users-service.ts';
 type CreateRoleInput = z.output<typeof createRoleRequestSchema>;
 type UpdateRoleInput = z.output<typeof updateRoleRequestSchema>;
 
-/** Права в порядке списка PERMISSIONS — чтобы сравнение и журнал не зависели от порядка. */
+/** Права в порядке списка PERMISSIONS – чтобы сравнение и журнал не зависели от порядка. */
 const sorted = (permissions: readonly Permission[]) =>
   PERMISSIONS.filter((permission) => permissions.includes(permission));
 
@@ -149,7 +149,7 @@ export class RolesService {
     this.db.transaction((tx) => {
       const role = tx.select().from(roles).where(eq(roles.id, id)).get();
       if (!role) throw notFound('Роль не найдена');
-      // Роль — исполнитель в библиотеке этапов или в снимке схемы какого-нибудь заказа.
+      // Роль – исполнитель в библиотеке этапов или в снимке схемы какого-нибудь заказа.
       const mentions = (column: typeof stages.executors | typeof orderStages.executors) =>
         sql`EXISTS (SELECT 1 FROM json_each(${column}, '$.roleIds') WHERE value = ${id})`;
       const usedInStages =
@@ -164,10 +164,10 @@ export class RolesService {
       if (usedInStages > 0) {
         throw new HttpError(
           409,
-          'Роль — исполнитель этапов. Сначала назначьте этим этапам другого исполнителя.',
+          'Роль – исполнитель этапов. Сначала назначьте этим этапам другого исполнителя.',
         );
       }
-      // Связи с сотрудниками удаляются каскадом — сотрудники просто теряют эту роль.
+      // Связи с сотрудниками удаляются каскадом – сотрудники просто теряют эту роль.
       keepingAnAdmin(tx, () => tx.delete(roles).where(eq(roles.id, id)).run());
       recordEvent(tx, {
         actorId: actor.id,

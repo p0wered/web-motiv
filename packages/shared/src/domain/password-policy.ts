@@ -1,11 +1,11 @@
 // Требования к паролю (PLAN.md §7.1): длина важнее состава. Никаких «заглавная + цифра +
-// символ» — только длина и отсев очевидно слабых паролей. Проверка одна для сервера (там она
+// символ» – только длина и отсев очевидно слабых паролей. Проверка одна для сервера (там она
 // обязательна) и для формы (подсказка до отправки).
 
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 200;
 
-/** Распространённые пароли от 12 символов (короче — отсеиваются по длине). */
+/** Распространённые пароли от 12 символов (короче – отсеиваются по длине). */
 const COMMON_PASSWORDS = new Set([
   '123456789012',
   '1234567890123',
@@ -68,7 +68,7 @@ const COMMON_WORDS = [
   'мотив',
 ];
 
-/** Ряды клавиатуры и алфавиты: пароль, целиком взятый из такого ряда, — не пароль. */
+/** Ряды клавиатуры и алфавиты: пароль, целиком взятый из такого ряда, – не пароль. */
 const SEQUENCES = [
   '012345678901234567890123456789',
   'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz',
@@ -98,7 +98,7 @@ function isFromSequence(value: string): boolean {
   return SEQUENCES.some((sequence) => sequence.includes(value) || sequence.includes(reversed));
 }
 
-/** Слово из списка плюс немного «украшений» (цифры, символы, пара букв) — слабый пароль. */
+/** Слово из списка плюс немного «украшений» (цифры, символы, пара букв) – слабый пароль. */
 function isDecoratedCommonWord(value: string): boolean {
   const letters = [...value]
     .map((char) => LEET[char] ?? char)
@@ -112,7 +112,7 @@ export interface PasswordContext {
   login?: string | undefined;
 }
 
-/** Что не так с паролем — текст для пользователя; `null` — пароль подходит. */
+/** Что не так с паролем – текст для пользователя; `null` – пароль подходит. */
 export function passwordProblem(password: string, context: PasswordContext = {}): string | null {
   const length = [...password].length;
   if (length < PASSWORD_MIN_LENGTH) {

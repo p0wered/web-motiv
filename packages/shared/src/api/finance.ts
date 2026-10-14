@@ -8,7 +8,7 @@ export const currencyRefSchema = z.object({ id: z.number(), code: z.string(), na
 
 export const currencySchema = currencyRefSchema.extend({
   archived: z.boolean(),
-  /** Сколько финансовых записей в этой валюте — такую не удалить. */
+  /** Сколько финансовых записей в этой валюте – такую не удалить. */
   usage: z.number(),
 });
 
@@ -38,7 +38,7 @@ const financeInputShape = {
   currencyId: z.number().int().positive({ message: 'Выберите валюту' }),
   date: isoDateSchema,
   comment: z.string().trim().max(1000).default(''),
-  /** Запись про один подзаказ; `null` — про заказ целиком. */
+  /** Запись про один подзаказ; `null` – про заказ целиком. */
   subOrderId: z.number().int().positive().nullable().default(null),
 };
 

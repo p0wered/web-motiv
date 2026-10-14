@@ -1,5 +1,5 @@
 // Статусы подзаказов (REWORK.md §4.6): справочник с цветами. Встроенный «Отменён» ставится при
-// отмене — его можно переименовать и перекрасить, но не удалить и не убрать в архив.
+// отмене – его можно переименовать и перекрасить, но не удалить и не убрать в архив.
 import {
   CANCELLED_STATUS,
   type createStatusRequestSchema,
@@ -22,7 +22,7 @@ type StatusRow = typeof statuses.$inferSelect;
 const sameName = (a: string, b: string) =>
   a.trim().toLocaleLowerCase('ru') === b.trim().toLocaleLowerCase('ru');
 
-/** Действующий статус с таким названием (без учёта регистра — в коде, lower() не знает кириллицу). */
+/** Действующий статус с таким названием (без учёта регистра – в коде, lower() не знает кириллицу). */
 function findActiveByName(db: Tx | AppDb, name: string, exceptId?: number) {
   return db
     .select()
@@ -31,7 +31,7 @@ function findActiveByName(db: Tx | AppDb, name: string, exceptId?: number) {
     .find((row) => row.archivedAt === null && row.id !== exceptId && sameName(row.name, name));
 }
 
-/** id статуса «Отменён»; если его нет (удалили из БД вручную) — создаётся заново. */
+/** id статуса «Отменён»; если его нет (удалили из БД вручную) – создаётся заново. */
 export function cancelledStatusId(db: Tx | AppDb): number {
   const existing = db
     .select({ id: statuses.id })
@@ -53,7 +53,7 @@ export function cancelledStatusId(db: Tx | AppDb): number {
     .get().id;
 }
 
-/** Встроенные статусы — при запуске сервера. */
+/** Встроенные статусы – при запуске сервера. */
 export function ensureSystemStatuses(db: AppDb): void {
   cancelledStatusId(db);
 }
@@ -64,7 +64,7 @@ export const statusRef = (row: Pick<StatusRow, 'id' | 'name' | 'color'>): Status
   color: row.color,
 });
 
-/** Статусы по id — для ответов о заказах и этапах. */
+/** Статусы по id – для ответов о заказах и этапах. */
 export function statusRefs(db: Tx | AppDb): Map<number, StatusRef> {
   return new Map(
     db
@@ -171,7 +171,7 @@ export class StatusesService {
         if (!archived && findActiveByName(tx, current.name, id)) {
           throw new HttpError(
             409,
-            `Уже есть действующий статус «${current.name}» — переименуйте один из них.`,
+            `Уже есть действующий статус «${current.name}» – переименуйте один из них.`,
           );
         }
         const now = new Date();
@@ -190,7 +190,7 @@ export class StatusesService {
         return;
       }
       if (current.archivedAt !== null && (edits.name !== undefined || edits.color !== undefined)) {
-        throw new HttpError(409, 'Статус в архиве — чтобы изменить его, сначала восстановите.');
+        throw new HttpError(409, 'Статус в архиве – чтобы изменить его, сначала восстановите.');
       }
 
       const patch: Partial<typeof statuses.$inferInsert> = {};
@@ -228,7 +228,7 @@ export class StatusesService {
     if (status.usage > 0) {
       throw new HttpError(
         409,
-        'Статус уже используется в заказах или этапах — его можно только убрать в архив.',
+        'Статус уже используется в заказах или этапах – его можно только убрать в архив.',
       );
     }
     this.db.transaction((tx) => {

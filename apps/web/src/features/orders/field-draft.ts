@@ -1,5 +1,5 @@
 // Черновик полей этапа в форме: числа редактируются строкой («12,5»), в значение превращаются
-// при сохранении. Файлы в черновик не входят — они прикрепляются сразу.
+// при сохранении. Файлы в черновик не входят – они прикрепляются сразу.
 import type { StageField, StageFieldValue, StageValues } from '@webmotiv/shared';
 
 export type DraftValue = string | boolean;
@@ -12,14 +12,14 @@ export function toDraft(fields: readonly StageField[], values: StageValues): Dra
     if (field.type === 'file') continue;
     if (field.type === 'checkbox') draft[field.id] = value === true;
     else if (value === null || value === undefined) draft[field.id] = '';
-    // Дробная часть — через запятую, как привычно; при сохранении запятая снова станет точкой.
+    // Дробная часть – через запятую, как привычно; при сохранении запятая снова станет точкой.
     else
       draft[field.id] = typeof value === 'number' ? String(value).replace('.', ',') : String(value);
   }
   return draft;
 }
 
-/** Значения для сервера; число, которое не разобрать, — ошибка у поля. */
+/** Значения для сервера; число, которое не разобрать, – ошибка у поля. */
 export function fromDraft(
   fields: readonly StageField[],
   draft: Draft,

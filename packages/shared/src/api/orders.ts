@@ -21,7 +21,7 @@ const idSchema = z.number().int().positive();
 /** Версия, которую видел клиент: если заказ (подзаказ) успели изменить, правка отклоняется. */
 const versionSchema = z.number().int().nonnegative();
 
-/** Новый заказ — черновик: виден только автору, пока тот не запустит его в работу. */
+/** Новый заказ – черновик: виден только автору, пока тот не запустит его в работу. */
 export const createOrderRequestSchema = z.strictObject({
   templateId: z.number().int().positive({ message: 'Выберите схему' }),
   number: orderNumberSchema,
@@ -29,7 +29,7 @@ export const createOrderRequestSchema = z.strictObject({
   comment: orderCommentSchema.default(''),
 });
 
-/** Шапка заказа: номер, покупатель и комментарий — ответственному, ответственный — по праву. */
+/** Шапка заказа: номер, покупатель и комментарий – ответственному, ответственный – по праву. */
 export const updateOrderRequestSchema = z.strictObject({
   version: versionSchema,
   number: orderNumberSchema.optional(),
@@ -38,7 +38,7 @@ export const updateOrderRequestSchema = z.strictObject({
   responsibleId: idSchema.optional(),
 });
 
-/** Версия заказа — для запуска и удаления черновика. */
+/** Версия заказа – для запуска и удаления черновика. */
 export const orderVersionRequestSchema = z.strictObject({ version: versionSchema });
 
 /** Отмена: один подзаказ или (без `subOrderId`) все, что ещё не в архиве. */
@@ -48,7 +48,7 @@ export const cancelOrderRequestSchema = z.strictObject({
   subOrderId: idSchema.optional(),
 });
 
-/** Выделение (другое юрлицо, с буквой) или хвост (досылка, номер — по порядку). */
+/** Выделение (другое юрлицо, с буквой) или хвост (досылка, номер – по порядку). */
 export const createSubOrderRequestSchema = z
   .strictObject({
     parentId: idSchema,
@@ -67,7 +67,7 @@ export const saveStageRequestSchema = z.strictObject({
   values: z.record(z.string(), stageFieldValueSchema),
 });
 
-/** «Готово»: на какой этап дальше; `null` — в архив. */
+/** «Готово»: на какой этап дальше; `null` – в архив. */
 export const forwardRequestSchema = z.strictObject({
   version: versionSchema,
   toStageId: idSchema.nullable(),
@@ -94,7 +94,7 @@ export const subOrderStageParamsSchema = z.strictObject({
 export const ORDER_LIST_VIEWS = ['active', 'drafts', 'archive', 'all'] as const;
 export type OrderListView = (typeof ORDER_LIST_VIEWS)[number];
 
-/** Сортировка списка: по этапу и статусу — строка на подзаказ (плоский список). */
+/** Сортировка списка: по этапу и статусу – строка на подзаказ (плоский список). */
 export const ORDER_SORTS = ['number', 'customer', 'stage', 'status', 'created', 'updated'] as const;
 export type OrderSort = (typeof ORDER_SORTS)[number];
 
@@ -102,11 +102,6 @@ export const ordersQuerySchema = z.strictObject({
   view: z.enum(ORDER_LIST_VIEWS).default('active'),
   /** Только подзаказы, которые ждут вошедшего сотрудника («Мои задачи», «Только мои этапы»). */
   tasks: z
-    .enum(['true', 'false'])
-    .transform((value) => value === 'true')
-    .default(false),
-  /** Заказы, в схеме которых есть этап вошедшего сотрудника (пройденный, текущий или впереди). */
-  mine: z
     .enum(['true', 'false'])
     .transform((value) => value === 'true')
     .default(false),
@@ -137,7 +132,7 @@ export const orderFileSchema = z.object({
   uploadedBy: userRefSchema.nullable(),
 });
 
-/** Этап схемы заказа — снимок этапа шаблона. */
+/** Этап схемы заказа – снимок этапа шаблона. */
 export const orderStageSchema = z.object({
   id: z.number(),
   position: z.number(),
@@ -150,7 +145,7 @@ export const orderStageSchema = z.object({
   toArchive: z.boolean(),
 });
 
-/** Переход в истории подзаказа; `toStageId = null` — архив. */
+/** Переход в истории подзаказа; `toStageId = null` – архив. */
 export const moveSchema = z.object({
   id: z.number(),
   kind: z.enum(MOVE_KINDS),
@@ -171,7 +166,7 @@ export const subOrderSchema = z.object({
   status: statusRefSchema.nullable(),
   version: z.number(),
   createdAt: z.iso.datetime(),
-  /** Значения полей по этапам (ключ — id этапа заказа). */
+  /** Значения полей по этапам (ключ – id этапа заказа). */
   values: z.record(z.string(), z.record(z.string(), stageFieldValueSchema)),
   /** Все версии документов подзаказа, от старых к новым. */
   files: z.array(orderFileSchema),
@@ -182,7 +177,7 @@ export const subOrderSchema = z.object({
   cancelled: z.boolean(),
   /** Может работать на текущем этапе: исполнитель или ответственный по заказу. */
   canAct: z.boolean(),
-  /** Текущий этап — вошедшего сотрудника (без обхода ответственного). */
+  /** Текущий этап – вошедшего сотрудника (без обхода ответственного). */
   waitingForMe: z.boolean(),
   canUnarchive: z.boolean(),
   /** Может выделить из него часть или создать хвост. */
@@ -201,7 +196,7 @@ export const subOrderSummarySchema = z.object({
   stage: z
     .object({
       id: z.number(),
-      /** Этап библиотеки — для фильтра по этапу. */
+      /** Этап библиотеки – для фильтра по этапу. */
       libraryId: z.number().nullable(),
       name: z.string(),
       position: z.number(),
@@ -271,14 +266,14 @@ export const orderSchema = orderSummarySchema.omit({ subOrders: true }).extend({
   finance: z.object({
     entries: z.array(financeEntrySchema),
     totals: z.array(financeTotalSchema),
-    /** Право вносить оплаты и отгрузки — при любом этапе. */
+    /** Право вносить оплаты и отгрузки – при любом этапе. */
     canEdit: z.boolean(),
   }),
   /** Может менять номер, покупателя и комментарий (ответственный или с правом). */
   canEditHeader: z.boolean(),
   /** Может отменить заказ и сменить ответственного. */
   canManage: z.boolean(),
-  /** Черновик и вошедший — его автор: может запустить или удалить. */
+  /** Черновик и вошедший – его автор: может запустить или удалить. */
   canStart: z.boolean(),
 });
 

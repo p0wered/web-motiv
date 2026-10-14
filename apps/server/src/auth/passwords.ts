@@ -1,5 +1,5 @@
 // Хэширование паролей: scrypt из node:crypto (без нативных зависимостей).
-// Формат: `scrypt$<N>$<r>$<p>$<соль base64>$<хэш base64>` — параметры хранятся в самом хэше,
+// Формат: `scrypt$<N>$<r>$<p>$<соль base64>$<хэш base64>` – параметры хранятся в самом хэше,
 // поэтому их можно усилить: старые хэши пересчитываются при следующем входе.
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 
@@ -52,7 +52,7 @@ export class PasswordHasher {
     return actual.length === parsed.hash.length && timingSafeEqual(actual, parsed.hash);
   }
 
-  /** Хэш сделан с другими параметрами — пересчитать, пока пароль известен. */
+  /** Хэш сделан с другими параметрами – пересчитать, пока пароль известен. */
   needsRehash(stored: string): boolean {
     const parsed = parse(stored);
     const { N, r, p } = this.params;
@@ -60,7 +60,7 @@ export class PasswordHasher {
   }
 
   /**
-   * Проверка для несуществующего логина: та же работа, что и для настоящего, — по времени
+   * Проверка для несуществующего логина: та же работа, что и для настоящего, – по времени
    * ответа нельзя понять, есть ли такой сотрудник.
    */
   async verifyDummy(password: string): Promise<false> {

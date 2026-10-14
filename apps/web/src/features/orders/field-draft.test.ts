@@ -20,7 +20,7 @@ describe('черновик этапа', () => {
     expect(fromDraft(fields, { ...draft, [id(1)]: '12а' }).errors[id(1)]).toBe('Введите число');
   });
 
-  it('изменения — по значениям: «12,0» то же, что 12', () => {
+  it('изменения – по значениям: «12,0» то же, что 12', () => {
     const saved = { [id(1)]: 12, [id(3)]: 'СЧ-1' };
     const draft = toDraft(fields, saved);
     expect(draftChanged(fields, { ...draft, [id(1)]: '12,0' }, saved)).toBe(false);
@@ -30,7 +30,7 @@ describe('черновик этапа', () => {
 });
 
 describe('показ числа', () => {
-  it('дробная часть — через запятую', () => {
+  it('дробная часть – через запятую', () => {
     expect(toDraft(fields, { [id(1)]: 12500.5 })[id(1)]).toBe('12500,5');
   });
 });

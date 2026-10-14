@@ -109,7 +109,7 @@ function orderChanges(changes: Payload): string {
   return parts.join('; ');
 }
 
-/** Что произошло — одной строкой для журнала. */
+/** Что произошло – одной строкой для журнала. */
 export function describeEvent(event: AuditEvent): string {
   const payload = event.payload ?? {};
   const login = str(payload.login);
@@ -190,7 +190,7 @@ export function describeEvent(event: AuditEvent): string {
       return `Заказ ${subOrderOf(payload)}: статус ${statusName(payload.from)} → ${statusName(payload.to)}`;
     case 'order.cancelled': {
       const reason = str(payload.reason);
-      return `Заказ ${str(payload.number)}: отменено — ${list(payload.subOrders).join(', ')}${reason ? `: ${reason}` : ''}`;
+      return `Заказ ${str(payload.number)}: отменено – ${list(payload.subOrders).join(', ')}${reason ? `: ${reason}` : ''}`;
     }
     case 'order.file_uploaded': {
       const where = payload.finance ? 'финансы' : `этап «${str(payload.stage)}»`;
@@ -206,13 +206,13 @@ export function describeEvent(event: AuditEvent): string {
     case 'order.finance_added':
       return `Заказ ${str(payload.number)}: ${financeText(payload).toLowerCase()}`;
     case 'order.finance_updated':
-      return `Заказ ${str(payload.number)}: изменена запись — ${financeText(payload).toLowerCase()}`;
+      return `Заказ ${str(payload.number)}: изменена запись – ${financeText(payload).toLowerCase()}`;
     case 'order.finance_deleted':
-      return `Заказ ${str(payload.number)}: удалена запись — ${financeText(payload).toLowerCase()}`;
+      return `Заказ ${str(payload.number)}: удалена запись – ${financeText(payload).toLowerCase()}`;
     case 'order.comment_added':
       return `Заказ ${subOrderOf(payload)}: комментарий`;
     case 'currency.created':
-      return `Добавлена валюта ${str(payload.code)} — ${str(payload.name)}`;
+      return `Добавлена валюта ${str(payload.code)} – ${str(payload.name)}`;
     case 'currency.updated':
       return `Изменена валюта ${str(payload.code)}`;
     case 'currency.archived':
@@ -234,7 +234,7 @@ export function financeText(payload: Payload): string {
   return `${str(payload.kind)} ${amount} ${str(payload.currency)} от ${day}.${month}.${year}`;
 }
 
-/** Номер подзаказа (`33201R`), а если его нет в записи — номер заказа. */
+/** Номер подзаказа (`33201R`), а если его нет в записи – номер заказа. */
 const subOrderOf = (payload: Payload) => str(payload.subOrder) || str(payload.number);
 
 const statusName = (value: unknown) => (typeof value === 'string' ? `«${value}»` : 'нет');
@@ -247,7 +247,7 @@ export function moveText(payload: Payload): string {
   const sub = subOrderOf(payload);
   switch (payload.kind) {
     case 'return':
-      return `${sub}: возвращён с ${where(payload.from)} на ${where(payload.to)}${comment ? ` — ${comment}` : ''}`;
+      return `${sub}: возвращён с ${where(payload.from)} на ${where(payload.to)}${comment ? ` – ${comment}` : ''}`;
     case 'unarchive':
       return `${sub}: возвращён из архива на ${where(payload.to)}${status}`;
     default:
@@ -262,5 +262,5 @@ export function describeActor(event: AuditEvent): string {
   return 'Сервер';
 }
 
-/** Важное для безопасности — выделяется в списке. */
+/** Важное для безопасности – выделяется в списке. */
 export const isWarning = (event: AuditEvent) => event.action === 'auth.login_failed';

@@ -26,7 +26,7 @@ export class ApiError extends Error {
 
 interface RequestOptions<T> {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  /** JSON; FormData (загрузка файла) уходит как есть — тип с границей проставит браузер. */
+  /** JSON; FormData (загрузка файла) уходит как есть – тип с границей проставит браузер. */
   body?: unknown;
   signal?: AbortSignal;
   schema?: z.ZodType<T>;

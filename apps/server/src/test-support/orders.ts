@@ -5,7 +5,7 @@ import { addUser, CSRF, createTestApp, loginAs, type TestApp } from './test-app.
 
 export const PDF = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n');
 
-/** Тело multipart с одним файлом — для app.inject. */
+/** Тело multipart с одним файлом – для app.inject. */
 export function multipart(fileName: string, content: Buffer) {
   const boundary = `----webmotiv${randomUUID()}`;
   const payload = Buffer.concat([
@@ -32,7 +32,7 @@ export async function setupOffice() {
   await addUser(t, { login: 'admin', roles: ['Администратор'] });
   const admin = await loginAs(t, 'admin');
 
-  // Роль без права видеть все заказы — для проверки видимости.
+  // Роль без права видеть все заказы – для проверки видимости.
   await t.app.inject({
     method: 'POST',
     url: '/api/roles',

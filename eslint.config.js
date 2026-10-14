@@ -21,7 +21,7 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // Вставка сырого HTML — прямой путь к XSS; всё выводится через React.
+      // Вставка сырого HTML – прямой путь к XSS; всё выводится через React.
       'no-restricted-syntax': [
         'error',
         {

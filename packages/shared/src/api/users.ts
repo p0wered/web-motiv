@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { roleRefSchema, sessionInfoSchema } from './common.ts';
 
-/** Логин: латиница, цифры, точка, дефис, подчёркивание — его вводят на любой раскладке. */
+/** Логин: латиница, цифры, точка, дефис, подчёркивание – его вводят на любой раскладке. */
 export const loginSchema = z
   .string()
   .trim()
@@ -40,7 +40,7 @@ export const createUserRequestSchema = z.strictObject({
   roleIds: roleIdsSchema,
 });
 
-/** Временный пароль показывается администратору один раз — сотрудник сменит его при входе. */
+/** Временный пароль показывается администратору один раз – сотрудник сменит его при входе. */
 export const createUserResponseSchema = z.object({
   user: userSchema,
   temporaryPassword: z.string(),

@@ -1,5 +1,5 @@
 // Библиотека этапов (PLAN.md §3.4–3.5, REWORK.md §4.5): поля, исполнители, статус по умолчанию,
-// архив. Правки действуют только на новые заказы — заказ хранит снимок этапов.
+// архив. Правки действуют только на новые заказы – заказ хранит снимок этапов.
 import type {
   createStageRequestSchema,
   Stage,
@@ -24,7 +24,7 @@ type StageRow = typeof stages.$inferSelect;
 const sameName = (a: string, b: string) =>
   a.trim().toLocaleLowerCase('ru') === b.trim().toLocaleLowerCase('ru');
 
-/** Действующий этап с таким названием (без учёта регистра; в коде — lower() в SQLite не знает кириллицу). */
+/** Действующий этап с таким названием (без учёта регистра; в коде – lower() в SQLite не знает кириллицу). */
 function findActiveByName(tx: Tx | AppDb, name: string, exceptId?: number): StageRow | undefined {
   return tx
     .select()
@@ -46,7 +46,7 @@ const statusName = (tx: Tx, id: number | null) =>
     : (tx.select({ name: statuses.name }).from(statuses).where(eq(statuses.id, id)).get()?.name ??
       null);
 
-/** Что поменялось в полях — для журнала: добавлены, удалены, изменены (по названиям). */
+/** Что поменялось в полях – для журнала: добавлены, удалены, изменены (по названиям). */
 function fieldsDiff(before: StageField[], after: StageField[]) {
   const beforeById = new Map(before.map((field) => [field.id, field]));
   const afterIds = new Set(after.map((field) => field.id));
@@ -128,14 +128,14 @@ export class StagesService {
       const hasEdits = Object.values(edits).some((value) => value !== undefined);
 
       if (archived !== undefined && hasEdits) {
-        throw new HttpError(422, 'Архивирование — отдельным запросом, без других правок.');
+        throw new HttpError(422, 'Архивирование – отдельным запросом, без других правок.');
       }
       if (archived === true && current.archivedAt === null) return this.archive(tx, current, actor);
       if (archived === false && current.archivedAt !== null)
         return this.restore(tx, current, actor);
       if (!hasEdits) return;
       if (current.archivedAt !== null) {
-        throw new HttpError(409, 'Этап в архиве — чтобы изменить его, сначала восстановите.');
+        throw new HttpError(409, 'Этап в архиве – чтобы изменить его, сначала восстановите.');
       }
 
       const patch: Partial<typeof stages.$inferInsert> = {};
@@ -221,7 +221,7 @@ export class StagesService {
           .where(eq(orderStages.sourceStageId, id))
           .get()?.count ?? 0;
       if (inOrders > 0) {
-        throw new HttpError(409, 'Этап уже есть в заказах — его можно только отправить в архив.');
+        throw new HttpError(409, 'Этап уже есть в заказах – его можно только отправить в архив.');
       }
       tx.delete(stages).where(eq(stages.id, id)).run();
       recordEvent(tx, {
@@ -235,7 +235,7 @@ export class StagesService {
     });
   }
 
-  /** В архив — только если этап не входит в действующие схемы: иначе схема сломается. */
+  /** В архив – только если этап не входит в действующие схемы: иначе схема сломается. */
   private archive(tx: Tx, stage: StageRow, actor: Actor): void {
     const activeTemplates = tx
       .select({ name: templates.name, archivedAt: templates.archivedAt })
@@ -267,7 +267,7 @@ export class StagesService {
     if (findActiveByName(tx, stage.name, stage.id)) {
       throw new HttpError(
         409,
-        `Уже есть действующий этап «${stage.name}» — переименуйте один из них.`,
+        `Уже есть действующий этап «${stage.name}» – переименуйте один из них.`,
       );
     }
     tx.update(stages)

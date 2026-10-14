@@ -1,5 +1,5 @@
 // Доступ к API (PLAN.md §7.2): всё запрещено по умолчанию. Каждый маршрут /api объявляет в
-// `config.access`, кому он открыт; маршрут без объявления не регистрируется — сервер не стартует.
+// `config.access`, кому он открыт; маршрут без объявления не регистрируется – сервер не стартует.
 import fastifyCookie from '@fastify/cookie';
 import { type Permission, PASSWORD_CHANGE_REQUIRED } from '@webmotiv/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -7,7 +7,7 @@ import { isApi } from '../http/security.ts';
 import type { AuthContext, SessionStore } from './session-store.ts';
 
 /**
- * `public` — без входа; `authenticated` — любой вошедший; право или список прав — нужно
+ * `public` – без входа; `authenticated` – любой вошедший; право или список прав – нужно
  * хотя бы одно из них.
  */
 export type Access = 'public' | 'authenticated' | Permission | readonly Permission[];
@@ -22,7 +22,7 @@ declare module 'fastify' {
     auth: AuthContext | null;
   }
   interface FastifyInstance {
-    /** Все маршруты /api с их доступом — для теста матрицы доступа. */
+    /** Все маршруты /api с их доступом – для теста матрицы доступа. */
     apiRoutes: ApiRoute[];
   }
 }
@@ -41,7 +41,7 @@ export interface AccessOptions {
 }
 
 // Префикс __Host- браузер принимает только с Secure, Path=/ и без Domain: cookie нельзя
-// подменить с поддомена. По HTTP (демо на ноутбуке) — имя без префикса.
+// подменить с поддомена. По HTTP (демо на ноутбуке) – имя без префикса.
 const SECURE_COOKIE = '__Host-webmotiv_session';
 const PLAIN_COOKIE = 'webmotiv_session';
 
@@ -64,7 +64,7 @@ export function setSessionCookie(
   reply.setCookie(secure ? SECURE_COOKIE : PLAIN_COOKIE, token, {
     path: '/',
     httpOnly: true,
-    // Strict: со страниц других сайтов cookie не уходит совсем. SPA это не мешает — её
+    // Strict: со страниц других сайтов cookie не уходит совсем. SPA это не мешает – её
     // запросы к API всегда с нашей же страницы.
     sameSite: 'strict',
     secure,
@@ -87,7 +87,7 @@ export function hasAccess(auth: AuthContext, access: Access): boolean {
   return required.some((permission) => auth.permissions.has(permission));
 }
 
-/** Сотрудник из запроса — для маршрутов, закрытых проверкой доступа. */
+/** Сотрудник из запроса – для маршрутов, закрытых проверкой доступа. */
 export function requireAuth(request: FastifyRequest): AuthContext {
   if (!request.auth) throw new Error('Маршрут без проверки входа обратился к request.auth');
   return request.auth;

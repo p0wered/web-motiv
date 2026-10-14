@@ -20,14 +20,14 @@ describe('stageValueProblem', () => {
     expect(stageValueProblem(field('file'), ['x'])).not.toBeNull();
   });
 
-  it('пустое значение — не ошибка: это черновик', () => {
+  it('пустое значение – не ошибка: это черновик', () => {
     expect(stageValueProblem(field('number'), null)).toBeNull();
     expect(stageValueProblem(field('text'), '')).toBeNull();
   });
 });
 
 describe('обязательные поля', () => {
-  it('флажок — только отмеченный, текст — не из пробелов, файлы — хотя бы один', () => {
+  it('флажок – только отмеченный, текст – не из пробелов, файлы – хотя бы один', () => {
     expect(isFieldFilled(field('checkbox'), { [id(1)]: false }, 0)).toBe(false);
     expect(isFieldFilled(field('checkbox'), { [id(1)]: true }, 0)).toBe(true);
     expect(isFieldFilled(field('text'), { [id(1)]: '  ' }, 0)).toBe(false);

@@ -33,7 +33,7 @@ const KINDS: { value: FinanceKind; label: string }[] = [
   { value: 'shipment', label: FINANCE_KIND_LABELS.shipment },
 ];
 
-/** «13.10.2026» — коротко, чтобы строка записи не переносилась. */
+/** «13.10.2026» – коротко, чтобы строка записи не переносилась. */
 const shortDate = (value: string) => value.split('-').reverse().join('.');
 
 const today = () => {
@@ -43,7 +43,7 @@ const today = () => {
 
 /**
  * Финансы заказа (REWORK.md §4.8): оплаты и отгрузки с документами, итоги по валютам. С этапами
- * не связаны — вносит и правит сотрудник с правом при любом положении заказа.
+ * не связаны – вносит и правит сотрудник с правом при любом положении заказа.
  */
 export function FinanceSection({ order }: { order: Order }) {
   const { finance } = order;
@@ -77,7 +77,7 @@ export function FinanceSection({ order }: { order: Order }) {
               <Total
                 label="Баланс"
                 value={formatMoney(total.balance, total.currency.code)}
-                title="Оплачено минус отгружено: больше нуля — аванс покупателя, меньше — его долг"
+                title="Оплачено минус отгружено: больше нуля – аванс покупателя, меньше – его долг"
                 tone={total.balance < 0 ? 'danger' : total.balance > 0 ? 'success' : undefined}
               />
             </dl>
@@ -246,7 +246,7 @@ function EntryDialog({
     (currency) => !currency.archived || String(currency.id) === form.currencyId,
   );
   const currencyId = form.currencyId || String(activeCurrencies[0]?.id ?? '');
-  // Свежая версия записи — после загрузки файла версия у неё та же, но список файлов новый.
+  // Свежая версия записи – после загрузки файла версия у неё та же, но список файлов новый.
   const current = order.finance.entries.find((item) => item.id === entry?.id) ?? entry;
 
   const submit = (event: FormEvent) => {
