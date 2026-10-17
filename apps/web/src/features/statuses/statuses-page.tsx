@@ -1,4 +1,6 @@
 import {
+  type CustomColor,
+  isPaletteColor,
   plural,
   type Status,
   STATUS_COLOR_LABELS,
@@ -22,6 +24,7 @@ import { Segmented } from '../../components/segmented.tsx';
 import { EmptyState, LoadError, Loading } from '../../components/status.tsx';
 import { CARD, cx, Field, Notice } from '../../components/ui.tsx';
 import { StatusBadge } from './status-badge.tsx';
+import { statusColorProps } from './status-color.ts';
 
 type View = 'active' | 'archived';
 
@@ -207,31 +210,67 @@ function StatusDialog({ status, onClose }: { status: Status | null; onClose: () 
             />
           )}
         </Field>
-        <div role="radiogroup" aria-label="Цвет" className="flex flex-wrap gap-1.5">
+        <div role="radiogroup" aria-label="Цвет" className="flex flex-wrap items-center gap-2.5">
           {STATUS_COLORS.map((item) => (
             <button
               key={item}
               type="button"
               role="radio"
               aria-checked={color === item}
-              data-status={item}
+              aria-label={STATUS_COLOR_LABELS[item]}
+              title={STATUS_COLOR_LABELS[item]}
+              {...statusColorProps(item)}
               onClick={() => setColor(item)}
               className={cx(
-                'flex h-7 cursor-pointer items-center gap-1.5 rounded-full border bg-(--st-bg) px-3 text-[13px] font-medium text-(--st-fg) transition-colors duration-100',
-                color === item
-                  ? 'border-(--st-dot)'
-                  : 'border-transparent hover:border-(--st-dot)/40',
+                SWATCH,
+                'bg-(--st-dot)',
+                color === item ? 'ring-2 ring-(--st-dot)' : 'hover:ring-2 hover:ring-(--st-dot)/40',
               )}
-            >
-              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-(--st-dot)" />
-              {STATUS_COLOR_LABELS[item]}
-            </button>
+            />
           ))}
+          <CustomSwatch value={isPaletteColor(color) ? null : color} onChange={setColor} />
         </div>
         {mutation.isError && !isApiError(mutation.error, 422) && (
           <Notice tone="error">{mutation.error.message}</Notice>
         )}
       </form>
     </Dialog>
+  );
+}
+
+const SWATCH =
+  'size-7 shrink-0 cursor-pointer rounded-full ring-offset-2 ring-offset-surface outline-none ' +
+  'transition-shadow duration-100 focus-visible:ring-2 focus-visible:ring-accent';
+
+const RAINBOW = 'conic-gradient(#f43f5e, #f59e0b, #84cc16, #14b8a6, #3b82f6, #a855f7, #f43f5e)';
+
+/** Свой цвет: кружок-радуга открывает системный выбор цвета; выбранный – залит этим цветом. */
+function CustomSwatch({
+  value,
+  onChange,
+}: {
+  value: CustomColor | null;
+  onChange: (color: CustomColor) => void;
+}) {
+  const props = value ? statusColorProps(value) : null;
+  return (
+    <label
+      title="Свой цвет"
+      {...props}
+      style={props?.style ?? { background: RAINBOW }}
+      className={cx(
+        SWATCH,
+        'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent',
+        value ? 'bg-(--st-dot) ring-2 ring-(--st-dot)' : 'hover:ring-2 hover:ring-line-strong',
+      )}
+    >
+      <input
+        type="color"
+        aria-label="Свой цвет"
+        value={value ?? '#3b82f6'}
+        onChange={(event) => onChange(event.target.value.toLowerCase() as CustomColor)}
+        className="sr-only"
+      />
+    </label>
   );
 }

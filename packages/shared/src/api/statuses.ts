@@ -1,13 +1,24 @@
 import { z } from 'zod';
-import { STATUS_COLORS } from '../domain/statuses.ts';
+import { CUSTOM_COLOR_PATTERN, type CustomColor, STATUS_COLORS } from '../domain/statuses.ts';
 
 const nameSchema = z.string().trim().min(1, 'Укажите название').max(60);
+
+/** Цвет из палитры или свой `#rrggbb` (регистр не важен – храним строчными). */
+const colorSchema = z.union([
+  z.enum(STATUS_COLORS),
+  z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(CUSTOM_COLOR_PATTERN, 'Цвет – из палитры или в виде #rrggbb')
+    .transform((value) => value as CustomColor),
+]);
 
 /** Статус кратко – в заказах, списках и этапах. */
 export const statusRefSchema = z.object({
   id: z.number(),
   name: z.string(),
-  color: z.enum(STATUS_COLORS),
+  color: colorSchema,
 });
 
 export const statusSchema = statusRefSchema.extend({
@@ -22,12 +33,12 @@ export const statusesResponseSchema = z.array(statusSchema);
 
 export const createStatusRequestSchema = z.strictObject({
   name: nameSchema,
-  color: z.enum(STATUS_COLORS),
+  color: colorSchema,
 });
 
 export const updateStatusRequestSchema = z.strictObject({
   name: nameSchema.optional(),
-  color: z.enum(STATUS_COLORS).optional(),
+  color: colorSchema.optional(),
   archived: z.boolean().optional(),
 });
 

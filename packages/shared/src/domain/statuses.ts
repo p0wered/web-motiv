@@ -12,9 +12,18 @@ export const STATUS_COLORS = [
   'teal',
 ] as const;
 
-export type StatusColor = (typeof STATUS_COLORS)[number];
+export type PaletteColor = (typeof STATUS_COLORS)[number];
+/** Свой цвет – `#rrggbb` строчными. */
+export type CustomColor = `#${string}`;
+/** Цвет статуса: из палитры или свой. */
+export type StatusColor = PaletteColor | CustomColor;
 
-export const STATUS_COLOR_LABELS: Record<StatusColor, string> = {
+export const CUSTOM_COLOR_PATTERN = /^#[0-9a-f]{6}$/;
+
+export const isPaletteColor = (color: string): color is PaletteColor =>
+  (STATUS_COLORS as readonly string[]).includes(color);
+
+export const STATUS_COLOR_LABELS: Record<PaletteColor, string> = {
   gray: 'Серый',
   blue: 'Синий',
   green: 'Зелёный',

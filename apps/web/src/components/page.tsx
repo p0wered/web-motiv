@@ -32,7 +32,7 @@ export function Page({ title, description, actions, width = 'wide', back, childr
           width === 'narrow' ? 'mx-auto max-w-[680px]' : 'max-w-[1400px]',
         )}
       >
-        <header className="flex min-h-9 flex-wrap items-end justify-between gap-3 px-1">
+        <header className="flex min-h-9 flex-wrap items-end justify-between gap-3 pl-1">
           <div className="min-w-0">
             <div className="flex min-h-9 min-w-0 items-center gap-2">
               {back && (

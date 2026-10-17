@@ -18,9 +18,8 @@ const ACCENT_FRAME = 'border border-transparent hover:border-accent/60 hover:bg-
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-accent text-accent-fg hover:bg-accent-hover',
   secondary: `bg-sunken text-fg hover:text-accent ${ACCENT_FRAME}`,
-  // На фоне страницы: bg-sunken с ним сливается, нужны поверхность и рамка.
-  outline:
-    'border border-line-strong bg-surface text-fg hover:border-accent/60 hover:bg-accent/12 hover:text-accent',
+  // На фоне страницы: bg-sunken с ним сливается, нужна поверхность.
+  outline: `bg-surface text-fg hover:text-accent ${ACCENT_FRAME}`,
   // Без фона в покое; при наведении акцентом окрашивается только иконка, текст остаётся.
   ghost: `text-fg ${ACCENT_FRAME} [&_svg]:transition-colors hover:[&_svg]:text-accent`,
   // Опасные действия: «Удалить», «Заблокировать» – и на странице, и в подтверждении.

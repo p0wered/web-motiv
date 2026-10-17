@@ -352,32 +352,29 @@ function UsageSection({ stage }: { stage: Stage }) {
   return (
     <Section
       title="Где используется"
-      description="Правки действуют на новые заказы – в уже созданных этап остаётся прежним"
+      description={
+        stage.orderCount > 0
+          ? `Уже в ${stage.orderCount} ${plural(stage.orderCount, ['заказе', 'заказах', 'заказах'])} – правки действуют на новые, в созданных этап остаётся прежним`
+          : undefined
+      }
     >
-      <div className="flex flex-col gap-2 text-sm">
-        {stage.templates.length === 0 ? (
-          <p className="text-[13px] text-subtle">Ни в одной схеме.</p>
-        ) : (
-          <ul className="flex flex-wrap gap-1.5">
-            {stage.templates.map((template) => (
-              <li key={template.id}>
-                <Link
-                  to={`/templates/${template.id}`}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-sunken px-2.5 text-[13px] text-fg transition-colors hover:text-accent"
-                >
-                  {template.name}
-                  {template.archived && <span className="text-subtle">· архив</span>}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        {stage.orderCount > 0 && (
-          <p className="text-[13px] text-subtle">
-            Уже в {stage.orderCount} {plural(stage.orderCount, ['заказе', 'заказах', 'заказах'])}.
-          </p>
-        )}
-      </div>
+      {stage.templates.length === 0 ? (
+        <p className="text-sm text-subtle">Ни в одной схеме.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-2">
+          {stage.templates.map((template) => (
+            <li key={template.id}>
+              <Link
+                to={`/templates/${template.id}`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sunken px-3.5 text-sm text-fg transition-colors hover:text-accent"
+              >
+                {template.name}
+                {template.archived && <span className="text-subtle">· архив</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </Section>
   );
 }
@@ -395,7 +392,7 @@ function StageArchive({ stage }: { stage: Stage }) {
       archived={stage.archived}
       archiveBlocked={
         activeTemplates.length > 0
-          ? `Этап входит в схемы: ${activeTemplates.map((t) => `«${t.name}»`).join(', ')}. Чтобы отправить его в архив, сначала уберите его оттуда.`
+          ? 'Этап входит в схемы – чтобы отправить его в архив, сначала уберите его оттуда.'
           : null
       }
       deleteBlocked={

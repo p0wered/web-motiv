@@ -96,99 +96,100 @@ export function OrdersPage() {
         )
       }
     >
-      {/* Одна строка: поиск забирает свободное место, фильтры – таблетки шириной с подпись. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented
-          label="Какие заказы показать"
-          value={view}
-          onChange={(next) => {
-            setParams(next === 'active' ? {} : { view: next }, { replace: true });
-            setPage(1);
-          }}
-          segments={VIEWS}
-        />
-        <label className="relative min-w-56 flex-1">
-          <span className="sr-only">Поиск по номеру, системному ID и покупателю</span>
-          <Search
-            aria-hidden
-            size={15}
-            strokeWidth={1.75}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-subtle"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
+      {/* Фильтры прижаты к таблице плотнее, чем блоки страницы друг к другу. */}
+      <div className="flex flex-col gap-2">
+        {/* Одна строка: поиск забирает свободное место, фильтры – таблетки шириной с подпись. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented
+            label="Какие заказы показать"
+            value={view}
+            onChange={(next) => {
+              setParams(next === 'active' ? {} : { view: next }, { replace: true });
               setPage(1);
             }}
-            placeholder="Номер, системный ID или покупатель"
-            className="h-9 w-full rounded-xl border border-transparent bg-surface pr-3 pl-9 text-sm text-fg outline-none placeholder:text-subtle focus:border-accent"
+            segments={VIEWS}
           />
-        </label>
-        <FilterSelect
-          label="Этап"
-          value={filters.stageId}
-          onChange={(value) => change('stageId', value)}
-          options={[
-            { value: '', label: 'Все этапы' },
-            ...(stages.data ?? []).map((stage) => ({
-              value: String(stage.id),
-              label: stage.archived ? `${stage.name} (архив)` : stage.name,
-            })),
-          ]}
-        />
-        <FilterSelect
-          label="Статус"
-          value={filters.statusId}
-          onChange={(value) => change('statusId', value)}
-          options={[
-            { value: '', label: 'Все статусы' },
-            ...(statuses.data ?? []).map((status) => ({
-              value: String(status.id),
-              label: status.name,
-            })),
-          ]}
-        />
-        <FilterSelect
-          label="Ответственный"
-          value={filters.responsibleId}
-          onChange={(value) => change('responsibleId', value)}
-          options={[
-            { value: '', label: 'Все ответственные' },
-            { value: String(me.id), label: 'Я' },
-            ...(users.data ?? [])
-              .filter((user) => user.id !== me.id)
-              .map((user) => ({ value: String(user.id), label: shortName(user.fullName) })),
-          ]}
-        />
-        {canReadTemplates && (
+          <label className="relative min-w-56 flex-1">
+            <span className="sr-only">Поиск по номеру, системному ID и покупателю</span>
+            <Search
+              aria-hidden
+              size={15}
+              strokeWidth={1.75}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-subtle"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Номер, системный ID или покупатель"
+              className="h-9 w-full rounded-xl border border-transparent bg-surface pr-3 pl-9 text-sm text-fg outline-none placeholder:text-subtle focus:border-accent"
+            />
+          </label>
           <FilterSelect
-            label="Схема"
-            value={filters.templateId}
-            onChange={(value) => change('templateId', value)}
+            label="Этап"
+            value={filters.stageId}
+            onChange={(value) => change('stageId', value)}
             options={[
-              { value: '', label: 'Все схемы' },
-              ...(templates.data ?? []).map((template) => ({
-                value: String(template.id),
-                label: template.name,
+              { value: '', label: 'Все этапы' },
+              ...(stages.data ?? []).map((stage) => ({
+                value: String(stage.id),
+                label: stage.archived ? `${stage.name} (архив)` : stage.name,
               })),
             ]}
           />
-        )}
-      </div>
+          <FilterSelect
+            label="Статус"
+            value={filters.statusId}
+            onChange={(value) => change('statusId', value)}
+            options={[
+              { value: '', label: 'Все статусы' },
+              ...(statuses.data ?? []).map((status) => ({
+                value: String(status.id),
+                label: status.name,
+              })),
+            ]}
+          />
+          <FilterSelect
+            label="Ответственный"
+            value={filters.responsibleId}
+            onChange={(value) => change('responsibleId', value)}
+            options={[
+              { value: '', label: 'Все ответственные' },
+              { value: String(me.id), label: 'Я' },
+              ...(users.data ?? [])
+                .filter((user) => user.id !== me.id)
+                .map((user) => ({ value: String(user.id), label: shortName(user.fullName) })),
+            ]}
+          />
+          {canReadTemplates && (
+            <FilterSelect
+              label="Схема"
+              value={filters.templateId}
+              onChange={(value) => change('templateId', value)}
+              options={[
+                { value: '', label: 'Все схемы' },
+                ...(templates.data ?? []).map((template) => ({
+                  value: String(template.id),
+                  label: template.name,
+                })),
+              ]}
+            />
+          )}
+        </div>
 
-      {query.isPending && <Loading />}
-      {query.isError && <LoadError error={query.error} onRetry={() => void query.refetch()} />}
-      {data && data.items.length === 0 && (
-        <EmptyState
-          title={
-            filtered ? 'Ничего не нашлось' : view === 'drafts' ? 'Черновиков нет' : 'Заказов нет'
-          }
-        />
-      )}
-      {data && data.items.length > 0 && (
-        <>
+        {query.isPending && <Loading />}
+        {query.isError && <LoadError error={query.error} onRetry={() => void query.refetch()} />}
+        {data && data.items.length === 0 && (
+          <EmptyState
+            title={
+              filtered ? 'Ничего не нашлось' : view === 'drafts' ? 'Черновиков нет' : 'Заказов нет'
+            }
+          />
+        )}
+        {data && data.items.length > 0 && (
           <OrdersTable
             items={data.items}
             flat={data.flat}
@@ -199,10 +200,10 @@ export function OrdersPage() {
               setPage(1);
             }}
           />
-          {data.total > PAGE_SIZE && (
-            <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onChange={setPage} />
-          )}
-        </>
+        )}
+      </div>
+      {data && data.total > PAGE_SIZE && (
+        <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onChange={setPage} />
       )}
     </Page>
   );

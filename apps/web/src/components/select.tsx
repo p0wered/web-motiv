@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import { FIELD_INPUT } from './input.tsx';
-import { popoverClasses, scrollIntoList, usePopover } from './popover.tsx';
+import { POPOVER_ITEM_RADIUS, popoverClasses, scrollIntoList, usePopover } from './popover.tsx';
 import { cx } from './ui.tsx';
 
 /**
@@ -238,9 +238,10 @@ export function Select<T extends string>({
                 onClick={() => choose(index)}
                 className={cx(
                   'cursor-pointer text-sm transition-colors duration-100',
+                  POPOVER_ITEM_RADIUS,
                   grid
-                    ? 'tabular grid h-9 place-items-center rounded-lg'
-                    : 'flex h-9 items-center justify-between gap-6 rounded-xl pr-2 pl-2.5 whitespace-nowrap',
+                    ? 'tabular grid h-9 place-items-center'
+                    : 'flex h-9 items-center justify-between gap-6 pr-2 pl-2.5 whitespace-nowrap',
                   grid && isSelected
                     ? 'bg-accent font-medium text-accent-fg'
                     : cx('text-fg', isActive && 'bg-row-hover', isSelected && 'font-medium'),

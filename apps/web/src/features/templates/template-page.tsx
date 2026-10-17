@@ -34,9 +34,6 @@ const barError = (error: Error | null) =>
 
 const formErrors = (error: Error | null) => (isApiError(error, 422) ? error.fields : {});
 
-const STAGES_DESCRIPTION =
-  'По порядку – как обычно идёт заказ. Где путь разветвляется, укажите, куда можно перейти дальше';
-
 interface Info {
   name: string;
   description: string;
@@ -115,7 +112,6 @@ export function TemplateNewPage() {
         </Section>
         <Section
           title="Этапы"
-          description={STAGES_DESCRIPTION}
           bar={
             <SaveBar
               open
@@ -206,8 +202,8 @@ function StagesSection({ template, library }: { template: Template; library: Sta
         title="Этапы"
         description={
           template.orderCount > 0
-            ? `${STAGES_DESCRIPTION}. Правки действуют на новые заказы – в ${template.orderCount} ${plural(template.orderCount, ['созданном', 'созданных', 'созданных'])} останется прежняя схема`
-            : STAGES_DESCRIPTION
+            ? `Правки действуют на новые заказы – в ${template.orderCount} ${plural(template.orderCount, ['созданном', 'созданных', 'созданных'])} останется прежняя схема`
+            : undefined
         }
         aside={<SaveStatus savedAt={savedAt} pending={update.isPending} />}
         bar={

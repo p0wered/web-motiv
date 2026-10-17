@@ -65,7 +65,7 @@ function SidebarLink({ to, label, icon: Icon, badge }: NavItem) {
         cx(
           NAV_ITEM,
           isActive
-            ? 'border-line! bg-surface font-medium text-fg'
+            ? 'bg-surface font-medium text-fg'
             : 'text-muted hover:bg-nav-hover hover:text-fg',
         )
       }

@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from 'react';
 import { type ButtonRounded, buttonClasses } from './button.tsx';
-import { popoverPosition, popoverSurface, usePopover } from './popover.tsx';
+import { POPOVER_ITEM_RADIUS, popoverPosition, popoverSurface, usePopover } from './popover.tsx';
 import { cx } from './ui.tsx';
 
 export interface MenuItem {
@@ -124,7 +124,10 @@ export function MenuButton({
               hide(true);
               onSelect();
             }}
-            className="group flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors duration-100 hover:bg-row-hover focus-visible:bg-row-hover"
+            className={cx(
+              POPOVER_ITEM_RADIUS,
+              'group flex w-full cursor-pointer items-start gap-2.5 px-2.5 py-2 text-left outline-none transition-colors duration-100 hover:bg-row-hover focus-visible:bg-row-hover',
+            )}
           >
             {ItemIcon && (
               <ItemIcon

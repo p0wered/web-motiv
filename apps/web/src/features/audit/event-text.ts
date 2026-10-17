@@ -3,8 +3,8 @@ import {
   type Permission,
   PERMISSION_LABELS,
   plural,
+  isPaletteColor,
   STATUS_COLOR_LABELS,
-  type StatusColor,
 } from '@webmotiv/shared';
 
 type Payload = Record<string, unknown>;
@@ -92,7 +92,8 @@ function statusChanges(changes: Payload): string {
   if (name) parts.push(`название «${str(name.from)}» → «${str(name.to)}»`);
   const color = (changes.color ?? null) as { to?: unknown } | null;
   if (color) {
-    parts.push(`цвет: ${STATUS_COLOR_LABELS[str(color.to) as StatusColor]?.toLowerCase() ?? ''}`);
+    const to = str(color.to);
+    parts.push(`цвет: ${isPaletteColor(to) ? STATUS_COLOR_LABELS[to].toLowerCase() : to}`);
   }
   return parts.join('; ');
 }

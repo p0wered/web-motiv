@@ -50,7 +50,7 @@ export function FilePreview({ file, onClose }: { file: OrderFile | null; onClose
           <iframe
             title={file.name}
             src={fileUrl(file.id, true)}
-            className="h-full w-full rounded-xl border border-line bg-sunken"
+            className="h-full w-full rounded-xl bg-sunken"
           />
         )}
         {file && kind === 'image' && (

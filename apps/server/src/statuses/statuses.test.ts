@@ -38,6 +38,18 @@ describe('статусы', () => {
     expect((await create(t, boss, { name: 'Цвет', color: 'pink' })).statusCode).toBe(422);
   });
 
+  it('свой цвет – #rrggbb, хранится строчными', async () => {
+    const { t, boss } = await setup();
+    const custom = await create(t, boss, { name: 'Свой', color: '#AABBCC' });
+    expect(custom.statusCode).toBe(201);
+    expect(custom.json().color).toBe('#aabbcc');
+    expect((await patch(t, boss, custom.json().id, { color: '#123456' })).json().color).toBe(
+      '#123456',
+    );
+    expect((await create(t, boss, { name: 'Короткий', color: '#abc' })).statusCode).toBe(422);
+    expect((await create(t, boss, { name: 'Не цвет', color: '#gggggg' })).statusCode).toBe(422);
+  });
+
   it('встроенный нельзя удалить и убрать в архив, но можно переименовать', async () => {
     const { t, boss } = await setup();
     const [cancelled] = (await t.app.inject({ url: '/api/statuses', headers: boss })).json();

@@ -7,6 +7,7 @@ import { CARD, cx } from '../../components/ui.tsx';
 import { formatDateTime, shortName } from '../../lib/format.ts';
 import { executorsLabel } from '../stages/executor-picker.tsx';
 import { StatusBadge } from '../statuses/status-badge.tsx';
+import { statusColorProps } from '../statuses/status-color.ts';
 import { SubOrderStateBadge } from './order-status.tsx';
 import { shownStatus } from './sub-order.ts';
 
@@ -74,16 +75,16 @@ function Stripe({ subs }: { subs: SubOrderSummary[] }) {
   if (!statuses.some(Boolean)) return null;
   return (
     <span aria-hidden className="absolute top-2 bottom-2 left-0.5 flex w-[3px] flex-col gap-0.5">
-      {subs.map((sub, index) => (
-        <span
-          key={sub.id}
-          data-status={statuses[index]?.color}
-          className={cx(
-            'flex-1 rounded-full',
-            statuses[index] ? 'bg-(--st-dot)' : 'bg-line-strong',
-          )}
-        />
-      ))}
+      {subs.map((sub, index) => {
+        const status = statuses[index];
+        return (
+          <span
+            key={sub.id}
+            {...(status && statusColorProps(status.color))}
+            className={cx('flex-1 rounded-full', status ? 'bg-(--st-dot)' : 'bg-line-strong')}
+          />
+        );
+      })}
     </span>
   );
 }

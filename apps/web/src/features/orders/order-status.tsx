@@ -28,7 +28,7 @@ export function StageMarker({ state, number }: { state: StageState; number: numb
         'tabular grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium',
         state === 'done' && 'bg-success-soft text-success',
         state === 'active' && 'bg-accent text-accent-fg',
-        state === 'pending' && 'border border-line-strong text-subtle',
+        state === 'pending' && 'bg-sunken text-subtle',
       )}
     >
       {state === 'done' ? <Check size={13} strokeWidth={2.5} /> : number}

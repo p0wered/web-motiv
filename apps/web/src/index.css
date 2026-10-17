@@ -49,7 +49,7 @@
   --fg: #ececef;
   --muted: #a8a8b1;
   --subtle: #8c8c96;
-  --row-hover: #1b1c20;
+  --row-hover: #25272d;
   --sidebar: #060606;
   --sidebar-subtle: #8c8c96;
   --nav-hover: rgb(255 255 255 / 0.05);
@@ -164,6 +164,13 @@
   --st-bg: var(--st-teal-bg);
   --st-fg: var(--st-teal-fg);
   --st-dot: var(--st-teal-dot);
+}
+/* Свой цвет (--st-custom задаёт statusColorProps): точка – сам цвет, фон и текст – его смесь
+   с поверхностью и текстом темы, поэтому метка читается и в светлой теме, и в тёмной. */
+[data-status='custom'] {
+  --st-bg: color-mix(in srgb, var(--st-custom) 14%, var(--surface));
+  --st-fg: color-mix(in srgb, var(--st-custom) 60%, var(--fg));
+  --st-dot: var(--st-custom);
 }
 
 @theme inline {

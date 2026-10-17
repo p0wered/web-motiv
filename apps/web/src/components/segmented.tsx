@@ -62,14 +62,15 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="relative flex h-9 shrink-0 items-stretch rounded-xl bg-surface p-1"
+      className="relative flex h-9 shrink-0 items-stretch rounded-xl bg-surface p-0.75"
     >
       {thumb && (
         <span
           aria-hidden
           style={{ width: thumb.width, transform: `translateX(${thumb.left}px)` }}
           className={cx(
-            'pointer-events-none absolute inset-y-1 left-0 rounded-lg bg-sunken dark:bg-line',
+            // Скругление – радиус дорожки (12px) минус её отступ (3px): углы идут параллельно.
+            'pointer-events-none absolute inset-y-0.75 left-0 rounded-[9px] bg-sunken dark:bg-line',
             animated &&
               'transition-[transform,width] duration-250 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
           )}
@@ -89,7 +90,7 @@ export function Segmented<T extends string>({
             aria-checked={active}
             onClick={() => onChange(segment.value)}
             className={cx(
-              'relative flex cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm transition-colors duration-150',
+              'relative flex cursor-pointer items-center gap-1.5 rounded-[9px] px-3 text-sm transition-colors duration-150',
               active ? 'text-fg' : 'text-muted hover:text-fg',
             )}
           >

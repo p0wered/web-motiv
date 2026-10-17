@@ -60,10 +60,16 @@ export function usePopover(
   return { open, placement, align, show, hide };
 }
 
+/**
+ * Скругление пункта внутри панели: радиус панели (16px) минус её отступ (6px) – углы пунктов
+ * идут параллельно углам панели.
+ */
+export const POPOVER_ITEM_RADIUS = 'rounded-[10px]';
+
 /** Карточка выпадающей панели над содержимым и её появление; положение задаёт вызывающий. */
 export function popoverSurface(open: boolean): string {
   return cx(
-    'absolute z-30 rounded-2xl bg-surface p-1.5 shadow-popover dark:ring-1 dark:ring-line',
+    'absolute z-30 rounded-2xl bg-surface p-1.5 shadow-popover',
     'duration-150 ease-out motion-reduce:transition-none',
     // Видимой панель становится сразу (в первом кадре перехода она ещё hidden, и в неё
     // нельзя перевести фокус), а скрывается – после того, как погаснет.

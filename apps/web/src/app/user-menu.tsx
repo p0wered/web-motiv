@@ -2,7 +2,7 @@ import { LogOut, Moon, UserRound } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useLogout } from '../api/auth.ts';
-import { popoverSurface } from '../components/popover.tsx';
+import { POPOVER_ITEM_RADIUS, popoverSurface } from '../components/popover.tsx';
 import { cx } from '../components/ui.tsx';
 import { initials } from '../lib/format.ts';
 import { useTheme } from '../lib/theme.ts';
@@ -10,7 +10,7 @@ import { useCurrentUser } from './session.tsx';
 import { RAIL_FADE } from './sidebar.ts';
 
 const MENU_ITEM =
-  'group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 text-sm text-fg ' +
+  `${POPOVER_ITEM_RADIUS} group flex h-9 w-full cursor-pointer items-center gap-2.5 px-2.5 text-sm text-fg ` +
   'transition-colors duration-100 outline-none hover:bg-row-hover focus-visible:bg-row-hover';
 
 const MENU_ICON =
@@ -119,7 +119,7 @@ export function UserMenu() {
         <span
           aria-hidden
           className="grid size-8 shrink-0 place-items-center rounded-full
-          bg-sunken text-xs font-semibold text-accent-text border border-line"
+          bg-sunken text-xs font-semibold text-accent-text"
         >
           {initials(me.fullName)}
         </span>

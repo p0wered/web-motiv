@@ -1,6 +1,6 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef } from 'react';
-import { popoverPosition, popoverSurface, usePopover } from './popover.tsx';
+import { POPOVER_ITEM_RADIUS, popoverPosition, popoverSurface, usePopover } from './popover.tsx';
 import { cx } from './ui.tsx';
 
 export interface FilterOption {
@@ -150,7 +150,10 @@ export function FilterSelect({
                 hide(true);
                 onChange(option.value);
               }}
-              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-fg outline-none transition-colors duration-100 hover:bg-row-hover focus-visible:bg-row-hover"
+              className={cx(
+                POPOVER_ITEM_RADIUS,
+                'flex w-full cursor-pointer items-center gap-2 px-2.5 py-2 text-left text-sm text-fg outline-none transition-colors duration-100 hover:bg-row-hover focus-visible:bg-row-hover',
+              )}
             >
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
               {checked && (

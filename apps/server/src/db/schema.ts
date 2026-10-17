@@ -5,7 +5,7 @@ import {
   MOVE_KINDS,
   ORDER_STATES,
   type Permission,
-  STATUS_COLORS,
+  type StatusColor,
   type StageExecutors,
   type StageField,
   type StageValues,
@@ -88,7 +88,7 @@ export const sessions = sqliteTable(
 export const statuses = sqliteTable('statuses', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
-  color: text('color', { enum: STATUS_COLORS }).notNull(),
+  color: text('color').$type<StatusColor>().notNull(),
   /** Встроенный статус (`cancelled` – «Отменён»); у обычных – пусто. */
   code: text('code').unique(),
   archivedAt: timestamp('archived_at'),
