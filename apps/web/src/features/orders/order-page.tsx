@@ -50,15 +50,7 @@ export function OrderPage() {
   return (
     <Page
       title={data ? `Заказ ${data.number}` : 'Заказ'}
-      description={
-        data && (
-          <span className="flex flex-wrap items-center gap-2">
-            {data.customer}
-            {data.systemId && <span className="tabular text-subtle">· {data.systemId}</span>}
-            <OrderStateBadge state={data.state} />
-          </span>
-        )
-      }
+      description={data && data.state !== 'active' && <OrderStateBadge state={data.state} />}
       back={{ to: data?.state === 'draft' ? '/orders?view=drafts' : '/orders', label: 'Заказы' }}
       actions={
         data &&
@@ -130,7 +122,7 @@ function SubOrderTabs({
   onSelect: (subId: number) => void;
 }) {
   return (
-    <div role="tablist" aria-label="Подзаказы" className={cx(CARD, 'flex flex-wrap gap-1 p-1.5')}>
+    <div role="tablist" aria-label="Подзаказы" className={cx(CARD, 'flex flex-wrap gap-1 p-1')}>
       {order.subOrders.map((item) => (
         <button
           key={item.id}

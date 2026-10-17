@@ -1,5 +1,5 @@
 import { type OrderSort, type OrderSummary, plural, type SubOrderSummary } from '@webmotiv/shared';
-import { ArrowDown, ArrowUp, CornerDownRight } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Badge } from '../../components/badge.tsx';
@@ -8,6 +8,7 @@ import { formatDateTime, shortName } from '../../lib/format.ts';
 import { executorsLabel } from '../stages/executor-picker.tsx';
 import { StatusBadge } from '../statuses/status-badge.tsx';
 import { SubOrderStateBadge } from './order-status.tsx';
+import { shownStatus } from './sub-order.ts';
 
 export interface SortState {
   sort: OrderSort;
@@ -26,7 +27,7 @@ interface OrdersTableProps {
 
 const GRID = {
   gridTemplateColumns:
-    '140px minmax(150px, 1.3fr) minmax(200px, 2fr) minmax(130px, 1fr) minmax(120px, 1fr) 120px',
+    '140px minmax(150px, 1.3fr) minmax(200px, 2fr) minmax(150px, 1.2fr) minmax(120px, 0.8fr) 120px',
 };
 
 const COLUMNS: { id: string; header: string; sort?: OrderSort }[] = [
@@ -59,20 +60,31 @@ function SubPlace({ order, sub }: { order: OrderSummary; sub: SubOrderSummary })
 }
 
 const Cell = ({ children, className }: { children?: ReactNode; className?: string }) => (
-  <div role="cell" className={cx('min-w-0 px-2.5 py-2', className)}>
+  <div role="cell" className={cx('min-w-0 pl-4 pr-2.5 py-2', className)}>
     {children}
   </div>
 );
 
-/** Цветная полоска у левого края строки – статус подзаказа видно сразу, строка спокойная. */
-function Stripe({ sub }: { sub: SubOrderSummary }) {
-  if (!sub.status) return null;
+/**
+ * Цветная полоска у левого края строки – статус подзаказа видно сразу, строка спокойная.
+ * У заказа с несколькими подзаказами полоска делится на отрезки – по одному на подзаказ.
+ */
+function Stripe({ subs }: { subs: SubOrderSummary[] }) {
+  const statuses = subs.map(shownStatus);
+  if (!statuses.some(Boolean)) return null;
   return (
-    <span
-      aria-hidden
-      data-status={sub.status.color}
-      className="absolute top-2 bottom-2 left-0.5 w-[3px] rounded-full bg-(--st-dot)"
-    />
+    <span aria-hidden className="absolute top-2 bottom-2 left-0.5 flex w-[3px] flex-col gap-0.5">
+      {subs.map((sub, index) => (
+        <span
+          key={sub.id}
+          data-status={statuses[index]?.color}
+          className={cx(
+            'flex-1 rounded-full',
+            statuses[index] ? 'bg-(--st-dot)' : 'bg-line-strong',
+          )}
+        />
+      ))}
+    </span>
   );
 }
 
@@ -81,9 +93,9 @@ const ROW =
   'hover:bg-row-hover focus-visible:bg-row-hover';
 
 /**
- * Список заказов (REWORK.md §5.2): заказ с одним подзаказом – одна строка; с несколькими –
- * строка заказа и под ней строки подзаказов. В плоском режиме – строка на подзаказ: его номер
- * содержит номер заказа, поэтому связь не теряется.
+ * Список заказов (REWORK.md §5.2): строка на заказ; у заказа с несколькими подзаказами этапы
+ * и статусы – сводкой, выбор подзаказа – в карточке. В плоском режиме – строка на подзаказ:
+ * его номер содержит номер заказа, поэтому связь не теряется.
  */
 export function OrdersTable({ items, flat, label, sort, onSort }: OrdersTableProps) {
   return (
@@ -109,7 +121,7 @@ export function OrdersTable({ items, flat, label, sort, onSort }: OrdersTablePro
               {flat || order.subOrders.length <= 1 ? (
                 <SingleRow order={order} flat={flat} />
               ) : (
-                <GroupRows order={order} />
+                <SummaryRow order={order} />
               )}
             </div>
           ))}
@@ -183,19 +195,20 @@ function NumberCell({ number, systemId }: { number: string; systemId: string | n
 /** Одна строка: заказ без подзаказов или подзаказ в плоском списке. */
 function SingleRow({ order, flat }: { order: OrderSummary; flat: boolean }) {
   const sub = order.subOrders[0];
+  const status = sub && shownStatus(sub);
   const href =
     sub && flat && sub.kind !== 'main'
       ? `/orders/${order.id}?sub=${sub.id}`
       : `/orders/${order.id}`;
   return (
     <Link to={href} role="row" className={cx(ROW, 'min-h-14')} style={GRID}>
-      {sub && <Stripe sub={sub} />}
+      {sub && <Stripe subs={[sub]} />}
       <NumberCell number={sub?.number ?? order.number} systemId={order.systemId} />
       <Cell>
         <span className="block truncate">{order.customer}</span>
       </Cell>
       <Cell>{sub && <SubPlace order={order} sub={sub} />}</Cell>
-      <Cell>{sub?.status ? <StatusBadge status={sub.status} /> : <Dash />}</Cell>
+      <Cell>{status ? <StatusBadge status={status} /> : <Dash />}</Cell>
       <ResponsibleCell order={order} />
       <Cell className="text-[13px] text-muted">
         {formatDateTime(flat && sub ? sub.createdAt : order.createdAt)}
@@ -204,51 +217,75 @@ function SingleRow({ order, flat }: { order: OrderSummary; flat: boolean }) {
   );
 }
 
-/** Заказ с подзаказами: строка заказа и под ней – строки подзаказов. */
-function GroupRows({ order }: { order: OrderSummary }) {
+/**
+ * Заказ с несколькими подзаказами – одной строкой: этапы и статусы подзаказов сводкой
+ * (первый статус и «+N»), отрезки полоски – по подзаказу. Выбор подзаказа – в карточке.
+ */
+function SummaryRow({ order }: { order: OrderSummary }) {
+  const subs = order.subOrders;
+  const stages = [...new Set(subs.flatMap((sub) => (sub.stage ? [sub.stage.name] : [])))];
+  const statuses = [
+    ...new Map(
+      subs.flatMap((sub) => {
+        const shown = shownStatus(sub);
+        return shown ? [[shown.id, shown] as const] : [];
+      }),
+    ).values(),
+  ];
+  const [status, ...otherStatuses] = statuses;
+  // Карточка открывается сразу на подзаказе, который ждёт вошедшего.
+  const mine = subs.find((sub) => sub.waitingForMe);
+  const href =
+    mine && mine.kind !== 'main' ? `/orders/${order.id}?sub=${mine.id}` : `/orders/${order.id}`;
   return (
-    <div role="rowgroup" aria-label={`Заказ ${order.number}`}>
-      <Link to={`/orders/${order.id}`} role="row" className={cx(ROW, 'min-h-12')} style={GRID}>
-        <NumberCell number={order.number} systemId={order.systemId} />
-        <Cell>
-          <span className="block truncate">{order.customer}</span>
-        </Cell>
-        <Cell className="text-[13px] text-subtle">
-          {order.subOrders.length}{' '}
-          {plural(order.subOrders.length, ['подзаказ', 'подзаказа', 'подзаказов'])}
-        </Cell>
-        <Cell />
-        <ResponsibleCell order={order} />
-        <Cell className="text-[13px] text-muted">{formatDateTime(order.createdAt)}</Cell>
-      </Link>
-      {order.subOrders.map((sub) => (
-        <Link
-          key={sub.id}
-          to={`/orders/${order.id}${sub.kind === 'main' ? '' : `?sub=${sub.id}`}`}
-          role="row"
-          className={cx(ROW, 'min-h-12')}
-          style={GRID}
-        >
-          <Stripe sub={sub} />
-          <Cell className="flex items-center gap-1.5 pl-4">
-            <CornerDownRight
-              aria-hidden
-              size={13}
-              strokeWidth={1.75}
-              className="shrink-0 text-subtle"
-            />
-            <span className="tabular truncate text-[13px] text-muted">{sub.number}</span>
-          </Cell>
-          <Cell />
-          <Cell>
-            <SubPlace order={order} sub={sub} />
-          </Cell>
-          <Cell>{sub.status ? <StatusBadge status={sub.status} /> : <Dash />}</Cell>
-          <Cell />
-          <Cell />
-        </Link>
-      ))}
-    </div>
+    <Link to={href} role="row" className={cx(ROW, 'min-h-14')} style={GRID}>
+      <Stripe subs={subs} />
+      <NumberCell number={order.number} systemId={order.systemId} />
+      <Cell>
+        <span className="block truncate">{order.customer}</span>
+      </Cell>
+      <Cell>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0">
+            {stages.length > 0 && (
+              <span className="block truncate" title={stages.join(', ')}>
+                {stages.join(', ')}
+              </span>
+            )}
+            <span className="block truncate text-[13px] text-subtle">
+              {subs.length} {plural(subs.length, ['подзаказ', 'подзаказа', 'подзаказов'])}
+            </span>
+          </span>
+          {mine && <Badge tone="accent">Ваш</Badge>}
+        </span>
+      </Cell>
+      <Cell>
+        {status ? (
+          <span
+            className="flex min-w-0 items-center gap-1"
+            title={
+              otherStatuses.length > 0 ? statuses.map((item) => item.name).join(', ') : undefined
+            }
+          >
+            <span className="min-w-0">
+              <StatusBadge status={status} />
+            </span>
+            {otherStatuses.length > 0 && (
+              <Badge>
+                <span aria-hidden>+{otherStatuses.length}</span>
+                <span className="sr-only">
+                  ещё: {otherStatuses.map((item) => item.name).join(', ')}
+                </span>
+              </Badge>
+            )}
+          </span>
+        ) : (
+          <Dash />
+        )}
+      </Cell>
+      <ResponsibleCell order={order} />
+      <Cell className="text-[13px] text-muted">{formatDateTime(order.createdAt)}</Cell>
+    </Link>
   );
 }
 

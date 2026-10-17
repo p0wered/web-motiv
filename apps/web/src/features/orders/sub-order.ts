@@ -1,5 +1,12 @@
 // Подзаказ в карточке: где он, что пройдено, кто что сделал – из его истории переходов.
-import type { Order, OrderFile, OrderStage, SubOrder, UserRef } from '@webmotiv/shared';
+import type {
+  Order,
+  OrderFile,
+  OrderStage,
+  SubOrder,
+  SubOrderSummary,
+  UserRef,
+} from '@webmotiv/shared';
 
 export type StageState = 'done' | 'active' | 'pending';
 
@@ -21,6 +28,16 @@ export function completedBy(
     (item) => item.kind === 'forward' && item.fromStageId === stageId,
   );
   return move ? { user: move.actor, at: move.at } : null;
+}
+
+/**
+ * Статус, который показываем. У завершённого и отменённого подзаказа итог – в положении
+ * («Завершён», «Отменён»), а последний рабочий статус ему противоречил бы – его не видно.
+ */
+export function shownStatus(
+  sub: Pick<SubOrderSummary, 'state' | 'status'>,
+): SubOrderSummary['status'] {
+  return sub.state === 'archived' ? null : sub.status;
 }
 
 /** Этап, который показать по умолчанию: текущий, а в архиве – последний, где подзаказ был. */

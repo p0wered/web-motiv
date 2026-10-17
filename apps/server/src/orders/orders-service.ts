@@ -189,6 +189,10 @@ export function documentCounts(db: AppDb | Tx, subId: number, stageId: number) {
 
 const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
 
+/** Статус, видный в списке: у завершённого и отменённого подзаказа итог – в положении. */
+const shownStatus = (sub: OrderSummary['subOrders'][number] | undefined) =>
+  sub?.state === 'archived' ? undefined : (sub?.status ?? undefined);
+
 interface Loaded {
   order: OrderRow;
   stages: StageRow[];
@@ -341,8 +345,9 @@ export class OrdersService {
           first(b)?.stage ?? undefined,
           (x, y) => x.position - y.position || collator.compare(x.name, y.name),
         ),
+      // Статус завершённого и отменённого подзаказа в списке не показан – и сортируется как пустой.
       status: (a, b) =>
-        compareMaybe(first(a)?.status ?? undefined, first(b)?.status ?? undefined, (x, y) =>
+        compareMaybe(shownStatus(first(a)), shownStatus(first(b)), (x, y) =>
           x.id === y.id ? 0 : x.id - y.id,
         ),
       created: (a, b) =>

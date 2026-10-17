@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from 'react';
-import { buttonClasses } from './button.tsx';
+import { type ButtonRounded, buttonClasses } from './button.tsx';
 import { popoverPosition, popoverSurface, usePopover } from './popover.tsx';
 import { cx } from './ui.tsx';
 
@@ -18,7 +18,8 @@ interface MenuButtonProps {
   items: MenuItem[];
   /** Подпись меню для чтения с экрана. */
   menuLabel: string;
-  variant?: 'secondary' | 'ghost';
+  variant?: 'secondary' | 'outline' | 'ghost';
+  rounded?: ButtonRounded;
 }
 
 /** Кнопка с выпадающим меню (WAI-ARIA «menu button»): стрелки, Home/End, Esc. */
@@ -28,6 +29,7 @@ export function MenuButton({
   items,
   menuLabel,
   variant = 'secondary',
+  rounded,
 }: MenuButtonProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -93,6 +95,7 @@ export function MenuButton({
         }}
         className={buttonClasses({
           variant,
+          rounded,
           className: 'aria-expanded:border-accent/60 aria-expanded:bg-accent/12',
         })}
       >

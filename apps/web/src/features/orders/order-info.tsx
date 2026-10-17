@@ -53,9 +53,12 @@ export function OrderInfo({ order, sub }: { order: Order; sub: SubOrder }) {
                 {parent && <span className="text-subtle"> · от {parent.number}</span>}
               </InfoRow>
             )}
-            <InfoRow label={several ? `Статус ${sub.number}` : 'Статус'}>
-              <StatusField order={order} sub={sub} />
-            </InfoRow>
+            {/* У завершённого и отменённого итог – в «Положении», статус ему противоречил бы. */}
+            {sub.state !== 'archived' && (
+              <InfoRow label={several ? `Статус ${sub.number}` : 'Статус'}>
+                <StatusField order={order} sub={sub} />
+              </InfoRow>
+            )}
             {sub.state !== 'active' && (
               <InfoRow label="Положение">
                 <SubOrderStateBadge sub={sub} />

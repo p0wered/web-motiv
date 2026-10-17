@@ -107,6 +107,8 @@ export function OrderActions({
       <MenuButton
         label="Действия"
         icon={MoreHorizontal}
+        variant="outline"
+        rounded="xl"
         items={items}
         menuLabel="Действия с заказом"
       />

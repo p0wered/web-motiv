@@ -2,11 +2,11 @@ import type { LucideIcon } from 'lucide-react';
 import { type ButtonHTMLAttributes, forwardRef } from 'react';
 import { cx } from './ui.tsx';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger-soft' | 'danger-ghost';
+type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger-soft' | 'danger-ghost';
 /** `lg` – в хедере: по высоте совпадает со строкой поиска (h-10). */
 type ButtonSize = 'md' | 'lg';
 /** `xl` – у кнопок действий в шапке страницы. */
-type ButtonRounded = 'lg' | 'xl';
+export type ButtonRounded = 'lg' | 'xl';
 
 const BUTTON_BASE =
   'inline-flex shrink-0 items-center justify-center gap-1.5 text-sm font-medium ' +
@@ -18,6 +18,9 @@ const ACCENT_FRAME = 'border border-transparent hover:border-accent/60 hover:bg-
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-accent text-accent-fg hover:bg-accent-hover',
   secondary: `bg-sunken text-fg hover:text-accent ${ACCENT_FRAME}`,
+  // На фоне страницы: bg-sunken с ним сливается, нужны поверхность и рамка.
+  outline:
+    'border border-line-strong bg-surface text-fg hover:border-accent/60 hover:bg-accent/12 hover:text-accent',
   // Без фона в покое; при наведении акцентом окрашивается только иконка, текст остаётся.
   ghost: `text-fg ${ACCENT_FRAME} [&_svg]:transition-colors hover:[&_svg]:text-accent`,
   // Опасные действия: «Удалить», «Заблокировать» – и на странице, и в подтверждении.

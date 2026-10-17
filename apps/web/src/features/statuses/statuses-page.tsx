@@ -62,7 +62,7 @@ export function StatusesPage() {
         <EmptyState title={view === 'archived' ? 'Архив пуст' : 'Статусов пока нет'} />
       )}
       {rows.length > 0 && (
-        <ul className={cx(CARD, 'flex flex-col p-2')}>
+        <ul className={cx(CARD, 'flex flex-col pl-1')}>
           {rows.map((status, index) => (
             <StatusRow
               key={status.id}

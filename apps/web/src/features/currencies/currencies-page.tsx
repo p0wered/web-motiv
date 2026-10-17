@@ -55,7 +55,7 @@ export function CurrenciesPage() {
         <EmptyState title={view === 'archived' ? 'Архив пуст' : 'Валют пока нет'} />
       )}
       {rows.length > 0 && (
-        <ul className={cx(CARD, 'flex flex-col p-2')}>
+        <ul className={cx(CARD, 'flex flex-col pl-2')}>
           {rows.map((currency, index) => (
             <CurrencyRow
               key={currency.id}
