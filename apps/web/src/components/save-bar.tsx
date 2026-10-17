@@ -1,7 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { useContext, useLayoutEffect, useRef } from 'react';
 import { Button } from './button.tsx';
 import { Reveal } from './reveal.tsx';
+import { FlatSections } from './section.tsx';
 import { CARD, cx } from './ui.tsx';
 
 interface SaveBarProps {
@@ -29,6 +30,7 @@ export function SaveBar({
   message = 'Есть несохранённые изменения',
 }: SaveBarProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const flat = useContext(FlatSections);
 
   // Строка свернулась с фокусом внутри (отменили или сохранили) – фокус переходит
   // на раздел, а не теряется вместе со скрытой кнопкой: Tab продолжит с его полей.
@@ -42,7 +44,12 @@ export function SaveBar({
     // -mt-2 гасит отступ раздела между блоком и свёрнутой строкой; pt-2 возвращает его раскрытой.
     <Reveal ref={ref} open={open} className="-mt-2">
       <div className="pt-2">
-        <div className={cx(CARD, 'flex flex-wrap items-center justify-end gap-2 p-3 pl-4')}>
+        <div
+          className={cx(
+            flat ? 'rounded-xl bg-sunken' : CARD,
+            'flex flex-wrap items-center justify-end gap-2 p-3 pl-4',
+          )}
+        >
           <p
             role={error ? 'alert' : 'status'}
             className={cx(

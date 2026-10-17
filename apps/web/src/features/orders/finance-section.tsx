@@ -6,7 +6,7 @@ import {
   type Order,
   type OrderFile,
 } from '@webmotiv/shared';
-import { Paperclip, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, Paperclip, Plus, Trash2, X } from 'lucide-react';
 import { type FormEvent, useRef, useState } from 'react';
 import { isApiError } from '../../api/client.ts';
 import { useCurrencies } from '../../api/currencies.ts';
@@ -45,9 +45,17 @@ const today = () => {
  * Финансы заказа (REWORK.md §4.8): оплаты и отгрузки с документами, итоги по валютам. С этапами
  * не связаны – вносит и правит сотрудник с правом при любом положении заказа.
  */
-export function FinanceSection({ order }: { order: Order }) {
+export function FinanceSection({
+  order,
+  collapsible = false,
+}: {
+  order: Order;
+  /** Записи свёрнуты под итогами – раскрываются кнопкой. */
+  collapsible?: boolean;
+}) {
   const { finance } = order;
   const [editing, setEditing] = useState<FinanceEntry | 'new' | null>(null);
+  const [expanded, setExpanded] = useState(!collapsible);
   const [preview, setPreview] = useState<OrderFile | null>(null);
   const subNumber = (id: number | null) =>
     order.subOrders.length > 1 ? order.subOrders.find((sub) => sub.id === id)?.number : undefined;
@@ -82,25 +90,43 @@ export function FinanceSection({ order }: { order: Order }) {
               />
             </dl>
           ))}
-          <ul className="flex flex-col">
-            {finance.entries.map((entry, index) => (
-              <li
-                key={entry.id}
-                className={cx(
-                  'relative py-2',
-                  index > 0 &&
-                    'before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-line',
-                )}
-              >
-                <EntryRow
-                  entry={entry}
-                  sub={subNumber(entry.subOrderId)}
-                  onEdit={finance.canEdit ? () => setEditing(entry) : undefined}
-                  onPreview={setPreview}
-                />
-              </li>
-            ))}
-          </ul>
+          {collapsible && (
+            <Button
+              variant="ghost"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+              className="-mb-1 self-start text-[13px] text-muted"
+            >
+              Записи · {finance.entries.length}
+              <ChevronDown
+                aria-hidden
+                size={14}
+                strokeWidth={1.75}
+                className={cx('transition-transform', expanded && 'rotate-180')}
+              />
+            </Button>
+          )}
+          {expanded && (
+            <ul className="flex flex-col">
+              {finance.entries.map((entry, index) => (
+                <li
+                  key={entry.id}
+                  className={cx(
+                    'relative py-2',
+                    index > 0 &&
+                      'before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-line',
+                  )}
+                >
+                  <EntryRow
+                    entry={entry}
+                    sub={subNumber(entry.subOrderId)}
+                    onEdit={finance.canEdit ? () => setEditing(entry) : undefined}
+                    onPreview={setPreview}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       {editing && (

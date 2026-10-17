@@ -16,7 +16,7 @@ import { Radio } from '../../components/radio.tsx';
 import { SaveBar } from '../../components/save-bar.tsx';
 import { SaveStatus, Section } from '../../components/section.tsx';
 import { TextArea } from '../../components/textarea.tsx';
-import { Field, Notice } from '../../components/ui.tsx';
+import { cx, Field, Notice } from '../../components/ui.tsx';
 import { formatDateTime, shortName } from '../../lib/format.ts';
 import { type Draft, draftChanged, fromDraft, toDraft } from './field-draft.ts';
 import { FieldInput } from './field-input.tsx';
@@ -34,6 +34,8 @@ interface StagePanelProps {
   users: DirectoryUser[];
   /** Подзаказ ушёл с этапа – карточка переключается на его новое положение. */
   onMoved: () => void;
+  /** Просмотр – поля сеткой в две колонки, подпись над значением: для широкой колонки. */
+  readGrid?: boolean;
 }
 
 /** Исполнители этапа заказа: ответственный – по имени. */
@@ -59,7 +61,14 @@ function stageMeta(order: Order, sub: SubOrder, stage: OrderStage): string {
 }
 
 /** Выбранный этап подзаказа: работа на нём (если он сейчас ваш) или просмотр. */
-export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProps) {
+export function StagePanel({
+  order,
+  sub,
+  stage,
+  users,
+  onMoved,
+  readGrid = false,
+}: StagePanelProps) {
   const values = sub.values[stage.id] ?? {};
   // В полях – последние версии документов; старые – в блоке «Документы».
   const files = documentsOf(sub.files.filter((file) => file.stageId === stage.id)).map(
@@ -236,10 +245,24 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
               ),
             )
           ) : (
-            <dl className="flex flex-col gap-3">
+            <dl
+              className={readGrid ? 'grid gap-x-6 gap-y-3 sm:grid-cols-2' : 'flex flex-col gap-3'}
+            >
               {stage.fields.map((field) => (
-                <div key={field.id} className="flex flex-wrap gap-x-6 gap-y-0.5">
-                  <dt className="w-44 shrink-0 text-[13px] text-subtle">{field.label}</dt>
+                <div
+                  key={field.id}
+                  className={
+                    readGrid
+                      ? cx(
+                          'flex min-w-0 flex-col gap-0.5',
+                          (field.type === 'textarea' || field.type === 'file') && 'sm:col-span-2',
+                        )
+                      : 'flex flex-wrap gap-x-6 gap-y-0.5'
+                  }
+                >
+                  <dt className={cx('text-[13px] text-subtle', !readGrid && 'w-44 shrink-0')}>
+                    {field.label}
+                  </dt>
                   <dd className="min-w-0 flex-1 text-sm text-fg">
                     {field.type === 'file' ? (
                       <FileField

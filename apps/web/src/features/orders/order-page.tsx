@@ -155,13 +155,13 @@ function SubOrderTabs({
   );
 }
 
-function placeOf(order: Order, sub: SubOrder): string {
+export function placeOf(order: Order, sub: SubOrder): string {
   if (sub.state === 'archived') return sub.cancelled ? 'Отменён' : 'Архив';
   return order.stages.find((stage) => stage.id === sub.currentStageId)?.name ?? 'Черновик';
 }
 
 /** Черновик виден только автору: запустить в работу или удалить. */
-function DraftPanel({ order }: { order: Order }) {
+export function DraftPanel({ order }: { order: Order }) {
   const navigate = useNavigate();
   const start = useStartOrder(order.id);
   const remove = useDeleteDraft(order.id);

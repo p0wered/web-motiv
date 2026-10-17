@@ -1,5 +1,5 @@
 import { Check, Loader2 } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useId, useState } from 'react';
 import { CARD, cx } from './ui.tsx';
 
 interface SectionProps {
@@ -13,13 +13,20 @@ interface SectionProps {
   children: ReactNode;
 }
 
+/**
+ * Разделы уже лежат на белом листе (карточка заказа): свой блок им не нужен – содержимое
+ * идёт прямо под заголовком, строка сохранения серая.
+ */
+export const FlatSections = createContext(false);
+
 /** Раздел настроек: заголовок и пояснение над блоком, содержимое в блоке. */
 export function Section({ title, description, aside, bar, children }: SectionProps) {
   const id = useId();
+  const flat = useContext(FlatSections);
   return (
     // tabIndex – чтобы строка сохранения могла вернуть фокус на раздел, когда сворачивается.
     <section aria-labelledby={id} tabIndex={-1} className="flex flex-col gap-2 outline-none">
-      <div className="flex items-end justify-between gap-3 px-1">
+      <div className={cx('flex items-end justify-between gap-3', !flat && 'px-1')}>
         <div className="min-w-0 flex-1">
           <h2 id={id} className="text-sm font-semibold tracking-[-0.01em] text-fg">
             {title}
@@ -30,7 +37,11 @@ export function Section({ title, description, aside, bar, children }: SectionPro
         </div>
         {aside}
       </div>
-      <div className={cx(CARD, 'p-4')}>{children}</div>
+      {flat ? (
+        <div className="pt-1">{children}</div>
+      ) : (
+        <div className={cx(CARD, 'p-4')}>{children}</div>
+      )}
       {bar}
     </section>
   );

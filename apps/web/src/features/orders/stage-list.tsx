@@ -1,4 +1,4 @@
-import type { Order, SubOrder } from '@webmotiv/shared';
+import type { Order, OrderStage, SubOrder } from '@webmotiv/shared';
 import { Archive, Ban } from 'lucide-react';
 import { Badge } from '../../components/badge.tsx';
 import { CARD, cx } from '../../components/ui.tsx';
@@ -18,6 +18,28 @@ const STATE_TEXT: Record<StageState, string> = {
   active: 'сейчас здесь',
   pending: 'не пройден',
 };
+
+/**
+ * Подпись этапа в пути подзаказа: кто его прошёл (или «у 33188» – прошёл родитель до появления
+ * подзаказа), а впереди – кто его исполнители.
+ */
+export function stageCaption(
+  order: Order,
+  sub: SubOrder,
+  stage: OrderStage,
+  inherited: Map<number, string>,
+): string {
+  const own = stageState(sub, stage.id);
+  const from = own === 'pending' ? inherited.get(stage.id) : undefined;
+  if (from) return `у ${from}`;
+  const done = own === 'done' ? completedBy(sub, stage.id) : null;
+  if (done?.user) return shortName(done.user.fullName);
+  const { executors } = stage;
+  if (executors.responsible && executors.roles.length === 0 && executors.users.length === 0) {
+    return shortName(order.responsible.fullName);
+  }
+  return executorsLabel(executors);
+}
 
 /** Этапы схемы заказа и путь выбранного подзаказа по ним; выбранный этап – справа. */
 export function StageList({
@@ -47,7 +69,6 @@ export function StageList({
           // Этап, пройденный родителем до появления подзаказа, – тоже пройден.
           const from = own === 'pending' ? inherited.get(stage.id) : undefined;
           const state = from ? 'done' : own;
-          const done = own === 'done' ? completedBy(sub, stage.id) : null;
           const last = index === order.stages.length - 1;
           return (
             <li key={stage.id} className="relative">
@@ -83,15 +104,7 @@ export function StageList({
                     <span className="sr-only">, {STATE_TEXT[state]}</span>
                   </span>
                   <span className="block truncate text-xs text-subtle">
-                    {from
-                      ? `у ${from}`
-                      : done?.user
-                        ? shortName(done.user.fullName)
-                        : stage.executors.responsible &&
-                            stage.executors.roles.length === 0 &&
-                            stage.executors.users.length === 0
-                          ? shortName(order.responsible.fullName)
-                          : executorsLabel(stage.executors)}
+                    {stageCaption(order, sub, stage, inherited)}
                   </span>
                 </span>
                 {state === 'active' && sub.waitingForMe && <Badge tone="accent">Ваш</Badge>}

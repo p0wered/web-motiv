@@ -10,47 +10,82 @@ import { TextInput } from '../../components/input.tsx';
 import { SaveStatus } from '../../components/section.tsx';
 import { Select } from '../../components/select.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
-import { StatusBadge } from '../statuses/status-badge.tsx';
+import { StatusBadge, StatusDot } from '../statuses/status-badge.tsx';
 import { defaultStageId } from './sub-order.ts';
 
-/** Статус: меняет тот, кто работает на текущем этапе, или с правом управлять заказами. */
-export function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
+/**
+ * Статус: меняет тот, кто работает на текущем этапе, или с правом управлять заказами.
+ * `compact` – короткий список с точкой цвета: новое значение видно сразу, без «Сохранено» рядом.
+ */
+export function StatusField({
+  order,
+  sub,
+  compact = false,
+}: {
+  order: Order;
+  sub: SubOrder;
+  compact?: boolean;
+}) {
   const statuses = useStatuses();
   const setStatus = useSetStatus(sub.id);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const editable = sub.state === 'active' && (sub.canAct || order.canManage);
 
   if (!editable || !statuses.data) {
-    return sub.status ? (
-      <StatusBadge status={sub.status} />
-    ) : (
-      <span className="text-subtle">–</span>
-    );
+    if (sub.status) return <StatusBadge status={sub.status} />;
+    return compact ? null : <span className="text-subtle">–</span>;
   }
   const options = statuses.data.filter(
     (status) => !status.system && (!status.archived || status.id === sub.status?.id),
   );
+  // Пока запрос идёт – уже выбранное значение, а не прежнее.
+  const statusId =
+    compact && setStatus.isPending ? setStatus.variables.statusId : (sub.status?.id ?? null);
+  const select = (
+    <Select
+      id={`status-${sub.id}`}
+      aria-label={compact ? `Статус ${sub.number}` : 'Статус'}
+      value={statusId === null ? '' : String(statusId)}
+      options={[
+        {
+          value: '',
+          label: 'Без статуса',
+          ...(compact && {
+            prefix: (
+              <span
+                aria-hidden
+                className="size-2.5 shrink-0 rounded-full border border-line-strong"
+              />
+            ),
+          }),
+        },
+        ...options.map((status) => ({
+          value: String(status.id),
+          label: status.name,
+          ...(compact && { prefix: <StatusDot color={status.color} /> }),
+        })),
+      ]}
+      onChange={(value) =>
+        setStatus.mutate(
+          { version: sub.version, statusId: value === '' ? null : Number(value) },
+          { onSuccess: () => setSavedAt(Date.now()) },
+        )
+      }
+      className="h-9! pt-0! text-[13px]"
+    />
+  );
+  if (compact) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <div className="relative w-56">{select}</div>
+        {setStatus.isError && <Notice tone="error">{setStatus.error.message}</Notice>}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Select
-            id={`status-${sub.id}`}
-            aria-label="Статус"
-            value={sub.status ? String(sub.status.id) : ''}
-            options={[
-              { value: '', label: 'Без статуса' },
-              ...options.map((status) => ({ value: String(status.id), label: status.name })),
-            ]}
-            onChange={(value) =>
-              setStatus.mutate(
-                { version: sub.version, statusId: value === '' ? null : Number(value) },
-                { onSuccess: () => setSavedAt(Date.now()) },
-              )
-            }
-            className="h-9! pt-0! text-[13px]"
-          />
-        </div>
+        <div className="relative min-w-0 flex-1">{select}</div>
         <SaveStatus savedAt={savedAt} pending={setStatus.isPending} />
       </div>
       {setStatus.isError && <Notice tone="error">{setStatus.error.message}</Notice>}
