@@ -28,7 +28,7 @@ export function OrderInfo({ order, sub }: { order: Order; sub: SubOrder }) {
   const several = order.subOrders.length > 1;
   const parent = order.subOrders.find((item) => item.id === sub.parentId);
   return (
-    <Section title="Заказ">
+    <Section>
       <dl className="flex flex-col gap-3">
         <InfoRow label="Покупатель">{order.customer}</InfoRow>
         <InfoRow label="Номер · системный ID">

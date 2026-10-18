@@ -2,7 +2,8 @@ import type { LucideIcon } from 'lucide-react';
 import { type ButtonHTMLAttributes, forwardRef } from 'react';
 import { cx } from './ui.tsx';
 
-type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger-soft' | 'danger-ghost';
+type ButtonVariant =
+  'primary' | 'secondary' | 'outline' | 'ghost' | 'text' | 'danger-soft' | 'danger-ghost';
 /** `lg` – в хедере: по высоте совпадает со строкой поиска (h-10). */
 type ButtonSize = 'md' | 'lg';
 /** `xl` – у кнопок действий в шапке страницы. */
@@ -22,6 +23,8 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   outline: `bg-surface text-fg hover:text-accent ${ACCENT_FRAME}`,
   // Без фона в покое; при наведении акцентом окрашивается только иконка, текст остаётся.
   ghost: `text-fg ${ACCENT_FRAME} [&_svg]:transition-colors hover:[&_svg]:text-accent`,
+  // Как ссылка: без фона, рамки, высоты и отступов – встаёт вровень с краем карточки.
+  text: 'text-accent-text hover:text-accent',
   // Опасные действия: «Удалить», «Заблокировать» – и на странице, и в подтверждении.
   'danger-soft': 'border border-transparent bg-danger-soft text-danger hover:border-danger/50',
   'danger-ghost':
@@ -34,9 +37,9 @@ const BUTTON_PRESSED =
   'border border-accent/40 bg-accent-soft text-accent-text hover:border-accent/60';
 
 // Отступы задаются здесь, а не в BUTTON_BASE: px-3 и px-0 в одном className конфликтуют.
-const BUTTON_SIZES: Record<ButtonSize, { text: string; square: string }> = {
-  md: { text: 'h-9 px-3', square: 'size-9' },
-  lg: { text: 'h-10 px-3', square: 'size-10' },
+const BUTTON_SIZES: Record<ButtonSize, { height: string; square: string }> = {
+  md: { height: 'h-9', square: 'size-9' },
+  lg: { height: 'h-10', square: 'size-10' },
 };
 
 const BUTTON_ROUNDED: Record<ButtonRounded, string> = { lg: 'rounded-lg', xl: 'rounded-xl' };
@@ -64,7 +67,8 @@ export function buttonClasses({
   return cx(
     BUTTON_BASE,
     BUTTON_ROUNDED[rounded],
-    square ? sizes.square : sizes.text,
+    // У text ни высоты, ни отступов: она высотой в строку и встаёт по оси соседнего текста.
+    square ? sizes.square : variant !== 'text' && cx(sizes.height, 'px-3'),
     pressed ? BUTTON_PRESSED : BUTTON_VARIANTS[variant],
     className,
   );

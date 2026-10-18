@@ -56,7 +56,9 @@ export function Dialog({
         'm-auto rounded-2xl bg-surface p-0 text-fg shadow-popover backdrop:bg-black/35 backdrop:backdrop-blur-sm',
         size === 'lg'
           ? 'h-[min(900px,calc(100vh-32px))] w-[min(1000px,calc(100vw-32px))]'
-          : 'w-[min(440px,calc(100vw-32px))]',
+          : // У модального <dialog> по умолчанию overflow: auto – выпадающий список поля
+            // обрезался бы краем окна. Обычное окно короткое, прокрутка ему не нужна.
+            'w-[min(440px,calc(100vw-32px))] overflow-visible',
       )}
     >
       <div className={cx('flex flex-col gap-4 p-5', size === 'lg' && 'h-full')}>

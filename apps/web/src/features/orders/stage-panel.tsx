@@ -239,7 +239,7 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
             <dl className="flex flex-col gap-3">
               {stage.fields.map((field) => (
                 <div key={field.id} className="flex flex-wrap gap-x-6 gap-y-0.5">
-                  <dt className="w-44 shrink-0 text-[13px] text-subtle">{field.label}</dt>
+                  <dt className="w-32 shrink-0 text-[13px] text-subtle">{field.label}:</dt>
                   <dd className="min-w-0 flex-1 text-sm text-fg">
                     {field.type === 'file' ? (
                       <FileField

@@ -33,7 +33,7 @@ export function Page({ title, description, actions, width = 'wide', back, childr
         )}
       >
         <header className="flex min-h-9 flex-wrap items-end justify-between gap-3 pl-1">
-          <div className="min-w-0">
+          <div className="min-w-0 flex items-center gap-3">
             <div className="flex min-h-9 min-w-0 items-center gap-2">
               {back && (
                 // У узкой страницы на широком экране кнопка с подписью прижата к левому краю
@@ -60,7 +60,7 @@ export function Page({ title, description, actions, width = 'wide', back, childr
                 {title}
               </h1>
             </div>
-            {description && <p className="mt-1 text-[13px] text-subtle">{description}</p>}
+            {description && <p className="text-[13px] text-subtle">{description}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>

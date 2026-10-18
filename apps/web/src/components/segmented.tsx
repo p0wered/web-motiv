@@ -13,6 +13,8 @@ interface SegmentedProps<T extends string> {
   value: T;
   segments: readonly Segment<T>[];
   onChange: (value: T) => void;
+  /** text – без дорожки и подложки: выбранный пункт акцентным цветом, высотой в строку. */
+  variant?: 'pill' | 'text';
 }
 
 interface Thumb {
@@ -26,7 +28,9 @@ export function Segmented<T extends string>({
   value,
   segments,
   onChange,
+  variant = 'pill',
 }: SegmentedProps<T>) {
+  const pill = variant === 'pill';
   const buttons = useRef(new Map<T, HTMLButtonElement>());
   const [thumb, setThumb] = useState<Thumb | null>(null);
   // Первое появление подложки – без перелёта из нулевой позиции.
@@ -62,9 +66,12 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="relative flex h-9 shrink-0 items-stretch rounded-xl bg-surface p-0.75"
+      className={cx(
+        'relative flex shrink-0',
+        pill ? 'h-9 items-stretch rounded-xl bg-surface p-0.75' : 'items-center gap-3',
+      )}
     >
-      {thumb && (
+      {pill && thumb && (
         <span
           aria-hidden
           style={{ width: thumb.width, transform: `translateX(${thumb.left}px)` }}
@@ -90,8 +97,15 @@ export function Segmented<T extends string>({
             aria-checked={active}
             onClick={() => onChange(segment.value)}
             className={cx(
-              'relative flex cursor-pointer items-center gap-1.5 rounded-[9px] px-3 text-sm transition-colors duration-150',
-              active ? 'text-fg' : 'text-muted hover:text-fg',
+              'relative flex cursor-pointer gap-1.5 text-sm transition-colors duration-150',
+              // В text число стоит на одной базовой линии с подписью: по центру мелкие цифры
+              // садятся выше слова.
+              pill ? 'items-center rounded-[9px] px-3' : 'items-baseline rounded-sm',
+              active
+                ? pill
+                  ? 'text-fg'
+                  : 'text-accent-text'
+                : cx(pill ? 'text-muted' : 'text-subtle', 'hover:text-fg'),
             )}
           >
             {/* Под подписью – невидимая копия жирным: ширина кнопки не меняется
@@ -105,7 +119,17 @@ export function Segmented<T extends string>({
               </span>
             </span>
             {segment.count !== undefined && segment.count > 0 && (
-              <span className="tabular text-xs text-subtle">{segment.count}</span>
+              // В text число – цветом и жирностью подписи; ширину держит та же невидимая копия.
+              <span className={cx('tabular text-xs', pill ? 'text-subtle' : 'grid')}>
+                {!pill && (
+                  <span aria-hidden className="invisible col-start-1 row-start-1 font-medium">
+                    {segment.count}
+                  </span>
+                )}
+                <span className={cx('col-start-1 row-start-1', !pill && active && 'font-medium')}>
+                  {segment.count}
+                </span>
+              </span>
             )}
           </button>
         );

@@ -9,8 +9,7 @@ import { ConfirmDialog } from '../../components/dialog.tsx';
 import { Page } from '../../components/page.tsx';
 import { LoadError, Loading } from '../../components/status.tsx';
 import { CARD, cx, Notice } from '../../components/ui.tsx';
-import { StatusDot } from '../statuses/status-badge.tsx';
-import { DocumentsSection } from './documents-section.tsx';
+import { statusColorProps } from '../statuses/status-color.ts';
 import { FinanceSection } from './finance-section.tsx';
 import { OrderActions } from './order-actions.tsx';
 import { OrderFeed } from './order-history.tsx';
@@ -18,7 +17,7 @@ import { OrderInfo } from './order-info.tsx';
 import { OrderStateBadge } from './order-status.tsx';
 import { StageList } from './stage-list.tsx';
 import { StagePanel } from './stage-panel.tsx';
-import { defaultStageId } from './sub-order.ts';
+import { defaultStageId, shownStatus } from './sub-order.ts';
 
 /**
  * Карточка заказа (REWORK.md §5.3): переключатель подзаказов; слева – этапы схемы и путь
@@ -76,7 +75,7 @@ export function OrderPage() {
       )}
       {data && sub && (
         <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_320px]">
-          {/* Прилипает только в три колонки: в две под ним идут заказ и финансы во всю ширину. */}
+          {/* Прилипает только в три колонки: в две под ним идёт заказ во всю ширину. */}
           <div className="xl:sticky xl:top-6">
             <StageList
               order={data}
@@ -98,12 +97,12 @@ export function OrderPage() {
                 onMoved={() => select({ sub: sub.id })}
               />
             )}
-            {data.state !== 'draft' && <DocumentsSection order={data} sub={sub} />}
+            {data.state !== 'draft' && <FinanceSection order={data} />}
             <OrderFeed order={data} />
           </div>
-          <div className="flex flex-col gap-6 lg:col-span-2 xl:col-span-1">
+          {/* Как этапы: прилипает только в три колонки. */}
+          <div className="lg:col-span-2 xl:sticky xl:top-6 xl:col-span-1">
             <OrderInfo order={data} sub={sub} />
-            {data.state !== 'draft' && <FinanceSection order={data} />}
           </div>
         </div>
       )}
@@ -111,7 +110,7 @@ export function OrderPage() {
   );
 }
 
-/** Подзаказы заказа: номер, точка статуса и где он сейчас. */
+/** Подзаказы заказа: полоска статуса (как в списке заказов), номер и где он сейчас. */
 function SubOrderTabs({
   order,
   selectedId,
@@ -122,35 +121,46 @@ function SubOrderTabs({
   onSelect: (subId: number) => void;
 }) {
   return (
-    <div role="tablist" aria-label="Подзаказы" className={cx(CARD, 'flex flex-wrap gap-1 p-1')}>
-      {order.subOrders.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          role="tab"
-          aria-selected={item.id === selectedId}
-          onClick={() => onSelect(item.id)}
-          className={cx(
-            'flex min-w-0 cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-left transition-colors duration-100',
-            item.id === selectedId ? 'bg-row-hover' : 'hover:bg-row-hover',
-          )}
-        >
-          {item.status && <StatusDot color={item.status.color} />}
-          <span className="min-w-0">
+    <div role="tablist" aria-label="Подзаказы" className={cx(CARD, 'flex flex-wrap gap-1 p-2')}>
+      {order.subOrders.map((item) => {
+        // Как в списке заказов: у завершённого и отменённого статуса нет – полоска серая.
+        const status = shownStatus(item);
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={item.id === selectedId}
+            onClick={() => onSelect(item.id)}
+            className={cx(
+              'flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg pl-1 pr-3 py-1.5 text-left transition-colors duration-100',
+              item.id === selectedId ? 'bg-row-hover' : 'hover:bg-row-hover',
+            )}
+          >
             <span
+              aria-hidden
+              {...(status && statusColorProps(status.color))}
               className={cx(
-                'tabular block text-sm',
-                item.id === selectedId ? 'font-medium text-fg' : 'text-muted',
+                'w-[3px] shrink-0 self-stretch rounded-full',
+                status ? 'bg-(--st-dot)' : 'bg-line-strong',
               )}
-            >
-              {item.number}
+            />
+            <span className="min-w-0">
+              <span
+                className={cx(
+                  'tabular block text-sm',
+                  item.id === selectedId ? 'font-medium text-fg' : 'text-muted',
+                )}
+              >
+                {item.number}
+              </span>
+              <span className="block max-w-48 truncate text-xs text-subtle">
+                {placeOf(order, item)}
+              </span>
             </span>
-            <span className="block max-w-48 truncate text-xs text-subtle">
-              {placeOf(order, item)}
-            </span>
-          </span>
-        </button>
-      ))}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -172,7 +182,7 @@ function DraftPanel({ order }: { order: Order }) {
   );
 
   return (
-    <div className={cx(CARD, 'flex flex-wrap items-center gap-x-6 gap-y-3 p-4')}>
+    <div className={cx(CARD, 'flex flex-wrap items-center gap-x-6 gap-y-3 pl-4 p-3')}>
       <div className="min-w-0 flex-1 basis-80">
         <p className="text-sm font-medium text-fg">Черновик – его видите только вы</p>
         <p className="mt-0.5 text-[13px] text-subtle">

@@ -42,7 +42,8 @@ export const Reveal = forwardRef<HTMLDivElement, RevealProps>(function Reveal(
       ref={ref}
       inert={!open}
       className={cx(
-        'grid transition-[grid-template-rows]',
+        // grid-cols-1 – колонка minmax(0, 1fr): иначе строка с truncate распирает блок по ширине.
+        'grid grid-cols-1 transition-[grid-template-rows]',
         MOTION,
         open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
         className,

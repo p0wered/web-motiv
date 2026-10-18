@@ -5,9 +5,8 @@ import { useAddComment } from '../../api/orders.ts';
 import { Button } from '../../components/button.tsx';
 import { Section } from '../../components/section.tsx';
 import { Segmented } from '../../components/segmented.tsx';
-import { FilterSelect } from '../../components/filter-select.tsx';
 import { TextArea } from '../../components/textarea.tsx';
-import { cx, Field, Notice } from '../../components/ui.tsx';
+import { Field, Notice } from '../../components/ui.tsx';
 import { formatDateTime, formatMoney, shortName } from '../../lib/format.ts';
 
 type Payload = Record<string, unknown>;
@@ -72,8 +71,6 @@ function describe(event: AuditEvent): string {
       return `${finance(payload)} – изменено`;
     case 'order.finance_deleted':
       return `${finance(payload)} – удалено`;
-    case 'order.file_downloaded':
-      return `${payload.inline ? 'Открыт' : 'Скачан'} файл ${str(payload.name)}`;
     default:
       return event.action;
   }
@@ -96,13 +93,18 @@ const FEED_PAGE = 15;
 export function OrderFeed({ order }: { order: Order }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [limit, setLimit] = useState(FEED_PAGE);
+  const canComment = order.state !== 'draft' || order.canStart;
   const subNumber = (id: number | null) =>
     order.subOrders.length > 1 ? order.subOrders.find((sub) => sub.id === id)?.number : undefined;
   const items: Item[] = [
     ...order.comments.map((comment): Item => ({ kind: 'comment', at: comment.createdAt, comment })),
     ...(filter === 'all'
       ? order.history
-          .filter((event) => event.action !== 'order.comment_added')
+          // Комментарии – своими карточками; открытия и скачивания файлов – только в журнале.
+          .filter(
+            (event) =>
+              event.action !== 'order.comment_added' && event.action !== 'order.file_downloaded',
+          )
           .map((event): Item => ({ kind: 'event', at: event.at, event }))
       : []),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -113,6 +115,7 @@ export function OrderFeed({ order }: { order: Order }) {
       aside={
         <Segmented
           label="Что показать в ленте"
+          variant="text"
           value={filter}
           onChange={setFilter}
           segments={[
@@ -123,7 +126,7 @@ export function OrderFeed({ order }: { order: Order }) {
       }
     >
       <div className="flex flex-col gap-4">
-        {order.state !== 'draft' || order.canStart ? <Composer order={order} /> : null}
+        {canComment ? <Composer order={order} /> : null}
         {items.length === 0 ? (
           <p className="text-[13px] text-subtle">Пока пусто.</p>
         ) : (
@@ -152,14 +155,7 @@ export function OrderFeed({ order }: { order: Order }) {
                 </li>
               ) : (
                 <li key={`e${item.event.id}`} className="flex flex-col gap-0.5 px-1">
-                  <span
-                    className={cx(
-                      'text-sm',
-                      item.event.action === 'order.file_downloaded' ? 'text-muted' : 'text-fg',
-                    )}
-                  >
-                    {capitalize(describe(item.event))}
-                  </span>
+                  <span className="text-sm text-fg">{capitalize(describe(item.event))}</span>
                   <span className="text-xs text-subtle">
                     {item.event.actor?.fullName ?? 'Система'} · {formatDateTime(item.event.at)}
                   </span>
@@ -170,9 +166,10 @@ export function OrderFeed({ order }: { order: Order }) {
         )}
         {items.length > limit && (
           <Button
-            variant="ghost"
-            className="self-start"
+            variant="text"
             onClick={() => setLimit(limit + FEED_PAGE * 2)}
+            // Как «Оплаты и отгрузки» в финансах: серая, по центру. «!» – cx не сливает классы.
+            className="self-center text-[13px] text-subtle! hover:text-fg!"
           >
             Показать ещё · {items.length - limit}
           </Button>
@@ -182,19 +179,15 @@ export function OrderFeed({ order }: { order: Order }) {
   );
 }
 
-/** Новый комментарий: к заказу целиком или к одному подзаказу. */
+/** Новый комментарий – к заказу целиком. */
 function Composer({ order }: { order: Order }) {
   const add = useAddComment(order.id);
   const [text, setText] = useState('');
-  const [subOrderId, setSubOrderId] = useState('');
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (add.isPending || text.trim() === '') return;
-    add.mutate(
-      { text: text.trim(), subOrderId: subOrderId ? Number(subOrderId) : null },
-      { onSuccess: () => setText('') },
-    );
+    add.mutate({ text: text.trim(), subOrderId: null }, { onSuccess: () => setText('') });
   };
 
   const empty = text.trim() === '';
@@ -226,20 +219,6 @@ function Composer({ order }: { order: Order }) {
           </>
         )}
       </Field>
-      {order.subOrders.length > 1 && (
-        <div className="flex">
-          <FilterSelect
-            label="Про подзаказ"
-            value={subOrderId}
-            onChange={setSubOrderId}
-            onCard
-            options={[
-              { value: '', label: 'Про заказ целиком' },
-              ...order.subOrders.map((sub) => ({ value: String(sub.id), label: sub.number })),
-            ]}
-          />
-        </div>
-      )}
       {add.isError && <Notice tone="error">{add.error.message}</Notice>}
     </form>
   );

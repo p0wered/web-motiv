@@ -6,8 +6,8 @@ import {
   type Order,
   type OrderFile,
 } from '@webmotiv/shared';
-import { Paperclip, Plus, Trash2, X } from 'lucide-react';
-import { type FormEvent, useRef, useState } from 'react';
+import { ChevronDown, Paperclip, Plus, Trash2, X } from 'lucide-react';
+import { type FormEvent, useId, useRef, useState } from 'react';
 import { isApiError } from '../../api/client.ts';
 import { useCurrencies } from '../../api/currencies.ts';
 import {
@@ -20,6 +20,7 @@ import {
 import { Button } from '../../components/button.tsx';
 import { ConfirmDialog, Dialog } from '../../components/dialog.tsx';
 import { TextInput } from '../../components/input.tsx';
+import { Reveal } from '../../components/reveal.tsx';
 import { Section } from '../../components/section.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { Select } from '../../components/select.tsx';
@@ -49,6 +50,8 @@ export function FinanceSection({ order }: { order: Order }) {
   const { finance } = order;
   const [editing, setEditing] = useState<FinanceEntry | 'new' | null>(null);
   const [preview, setPreview] = useState<OrderFile | null>(null);
+  const [entriesOpen, setEntriesOpen] = useState(false);
+  const entriesId = useId();
   const subNumber = (id: number | null) =>
     order.subOrders.length > 1 ? order.subOrders.find((sub) => sub.id === id)?.number : undefined;
 
@@ -57,7 +60,7 @@ export function FinanceSection({ order }: { order: Order }) {
       title="Финансы"
       aside={
         finance.canEdit && (
-          <Button variant="ghost" icon={Plus} onClick={() => setEditing('new')}>
+          <Button variant="text" icon={Plus} onClick={() => setEditing('new')}>
             Добавить
           </Button>
         )
@@ -66,7 +69,7 @@ export function FinanceSection({ order }: { order: Order }) {
       {finance.entries.length === 0 ? (
         <p className="text-[13px] text-subtle">Оплат и отгрузок пока нет.</p>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           {finance.totals.map((total) => (
             <dl
               key={total.currency.id}
@@ -82,25 +85,50 @@ export function FinanceSection({ order }: { order: Order }) {
               />
             </dl>
           ))}
-          <ul className="flex flex-col">
-            {finance.entries.map((entry, index) => (
-              <li
-                key={entry.id}
-                className={cx(
-                  'relative py-2',
-                  index > 0 &&
-                    'before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-line',
-                )}
-              >
-                <EntryRow
-                  entry={entry}
-                  sub={subNumber(entry.subOrderId)}
-                  onEdit={finance.canEdit ? () => setEditing(entry) : undefined}
-                  onPreview={setPreview}
-                />
-              </li>
-            ))}
-          </ul>
+          {/* Записи свёрнуты: обычно хватает итогов, история – по кнопке. */}
+          <div className="flex flex-col">
+            <Button
+              variant="text"
+              aria-expanded={entriesOpen}
+              aria-controls={entriesId}
+              onClick={() => setEntriesOpen(!entriesOpen)}
+              // Серая: второстепенное действие. «!» – cx не сливает классы, цвет варианта иначе
+              // мог бы перебить этот.
+              className="self-center text-[13px] text-subtle! hover:text-fg!"
+            >
+              Оплаты и отгрузки
+              <ChevronDown
+                aria-hidden
+                size={14}
+                strokeWidth={1.75}
+                className={cx('transition-transform', entriesOpen && 'rotate-180')}
+              />
+            </Button>
+            <Reveal open={entriesOpen}>
+              {/* Отступ – внутри Reveal: у свёрнутого блока он сжимается вместе с ним. */}
+              <div className="pt-2">
+                <ul id={entriesId} className="flex flex-col rounded-lg bg-sunken px-3 py-1">
+                  {finance.entries.map((entry, index) => (
+                    <li
+                      key={entry.id}
+                      className={cx(
+                        'relative py-2',
+                        index > 0 &&
+                          'before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-line',
+                      )}
+                    >
+                      <EntryRow
+                        entry={entry}
+                        sub={subNumber(entry.subOrderId)}
+                        onEdit={finance.canEdit ? () => setEditing(entry) : undefined}
+                        onPreview={setPreview}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Reveal>
+          </div>
         </div>
       )}
       {editing && (

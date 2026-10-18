@@ -111,8 +111,9 @@ export function UserMenu() {
         onClick={() => (open ? hide() : show('last'))}
         onKeyDown={onTriggerKeyDown}
         className={cx(
-          // px-1: в режиме иконок аватар стоит по той же оси, что иконки разделов.
+          // В режиме иконок подложка квадратная 40×40, аватар ровно по центру – 3px + рамка 1px.
           'flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-transparent px-1 text-left',
+          'rail:h-10 rail:px-0.75',
           'transition-colors duration-100 hover:bg-nav-hover aria-expanded:bg-nav-hover',
         )}
       >
