@@ -5,7 +5,6 @@ import { ChangePasswordPage } from '../features/auth/change-password-page.tsx';
 import { LoginPage } from '../features/auth/login-page.tsx';
 import { OrderNewPage } from '../features/orders/order-new-page.tsx';
 import { OrderPage } from '../features/orders/order-page.tsx';
-import { OrderPageV2 } from '../features/orders/order-page-v2.tsx';
 import { OrdersPage } from '../features/orders/orders-page.tsx';
 import { TasksPage } from '../features/orders/tasks-page.tsx';
 import { ProfilePage } from '../features/profile/profile-page.tsx';
@@ -59,8 +58,6 @@ export const router = createBrowserRouter([
             ),
           },
           { path: '/orders/:id', element: <OrderPage /> },
-          // Эксперимент: вторая итерация раскладки карточки – смотрим рядом с текущей.
-          { path: '/orders/:id/v2', element: <OrderPageV2 /> },
           ...catalogRoute('/templates', <TemplatesPage />, <TemplateNewPage />, <TemplatePage />),
           ...catalogRoute('/stages', <StagesPage />, <StageNewPage />, <StagePage />),
           {

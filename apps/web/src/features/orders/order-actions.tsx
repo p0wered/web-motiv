@@ -20,21 +20,18 @@ type DialogKind =
 
 /**
  * Действия над заказом и выбранным подзаказом – одним меню над карточкой: что доступно,
- * решает сервер (флаги can*), меню показывает только это. `scope` делит меню надвое:
- * `order` – только заказ, `sub` – только выбранный подзаказ (кнопка подписана его номером).
+ * решает сервер (флаги can*), меню показывает только это.
  */
 export function OrderActions({
   order,
   sub,
   users,
   onSubCreated,
-  scope = 'all',
 }: {
   order: Order;
   sub: SubOrder;
   users: DirectoryUser[];
   onSubCreated: (subId: number) => void;
-  scope?: 'all' | 'order' | 'sub';
 }) {
   const [dialog, setDialog] = useState<DialogKind>(null);
   const unarchive = useUnarchive(sub.id);
@@ -42,7 +39,7 @@ export function OrderActions({
   const returnTo = order.stages.find((stage) => stage.id === sub.returnToStageId);
   const open = (kind: DialogKind) => () => setDialog(kind);
 
-  const orderItems: MenuItem[] = [
+  const items: MenuItem[] = [
     ...(order.canEditHeader
       ? [{ id: 'header', label: 'Изменить шапку', icon: Pencil, onSelect: open('header') }]
       : []),
@@ -56,8 +53,6 @@ export function OrderActions({
           },
         ]
       : []),
-  ];
-  const subItems: MenuItem[] = [
     ...(sub.canCreateChild && sub.kind === 'main'
       ? [
           {
@@ -100,28 +95,22 @@ export function OrderActions({
           },
         ]
       : []),
+    ...(order.canManage
+      ? [{ id: 'cancel', label: 'Отменить заказ', icon: Ban, onSelect: open('cancel-order') }]
+      : []),
   ];
-  const cancelOrder: MenuItem[] = order.canManage
-    ? [{ id: 'cancel', label: 'Отменить заказ', icon: Ban, onSelect: open('cancel-order') }]
-    : [];
-  const items =
-    scope === 'order'
-      ? [...orderItems, ...cancelOrder]
-      : scope === 'sub'
-        ? subItems
-        : [...orderItems, ...subItems, ...cancelOrder];
   if (items.length === 0) return null;
   const close = () => setDialog(null);
 
   return (
     <>
       <MenuButton
-        label={scope === 'sub' ? <span className="tabular">{sub.number}</span> : 'Действия'}
+        label="Действия"
         icon={MoreHorizontal}
         variant="outline"
         rounded="xl"
         items={items}
-        menuLabel={scope === 'sub' ? `Действия с подзаказом ${sub.number}` : 'Действия с заказом'}
+        menuLabel="Действия с заказом"
       />
       {dialog === 'header' && <HeaderDialog order={order} onClose={close} />}
       {dialog === 'responsible' && (

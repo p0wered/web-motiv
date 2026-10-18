@@ -2,7 +2,6 @@ import { Check, ChevronDown } from 'lucide-react';
 import {
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -44,8 +43,6 @@ export function focusOnClick(event: MouseEvent<HTMLButtonElement>) {
 export interface SelectOption<T extends string> {
   value: T;
   label: string;
-  /** Перед подписью – например, цветная точка статуса. */
-  prefix?: ReactNode;
 }
 
 interface SelectProps<T extends string> {
@@ -203,14 +200,7 @@ export function Select<T extends string>({
         onBlur={popover.hide}
         className={cx(TRIGGER, className)}
       >
-        {selected?.prefix ? (
-          <span className="flex min-w-0 items-center gap-2">
-            {selected.prefix}
-            <span className="truncate">{selected.label}</span>
-          </span>
-        ) : (
-          <span className="block truncate">{selected?.label}</span>
-        )}
+        <span className="block truncate">{selected?.label}</span>
         <TriggerChevron />
       </button>
 
@@ -257,14 +247,7 @@ export function Select<T extends string>({
                     : cx('text-fg', isActive && 'bg-row-hover', isSelected && 'font-medium'),
                 )}
               >
-                {option.prefix ? (
-                  <span className="flex items-center gap-2">
-                    {option.prefix}
-                    {option.label}
-                  </span>
-                ) : (
-                  option.label
-                )}
+                {option.label}
                 {!grid && (
                   <Check
                     aria-hidden
