@@ -8,6 +8,8 @@ interface PageProps {
   title: string;
   /** Пояснение под заголовком страницы. */
   description?: ReactNode;
+  /** Чип справа от заголовка, по центру его строки – «Черновик», «В архиве». */
+  badge?: ReactNode;
   /** Справа от заголовка – главные действия страницы. */
   actions?: ReactNode;
   /** `narrow` – одна колонка для форм и настроек, `wide` – списки и заказ. */
@@ -18,7 +20,15 @@ interface PageProps {
 }
 
 /** Страница внутри оболочки: крупный заголовок слева и блоки под ним. */
-export function Page({ title, description, actions, width = 'wide', back, children }: PageProps) {
+export function Page({
+  title,
+  description,
+  badge,
+  actions,
+  width = 'wide',
+  back,
+  children,
+}: PageProps) {
   useEffect(() => {
     document.title = `${title} – WebMotiv`;
   }, [title]);
@@ -33,7 +43,7 @@ export function Page({ title, description, actions, width = 'wide', back, childr
         )}
       >
         <header className="flex min-h-9 flex-wrap items-end justify-between gap-3 pl-1">
-          <div className="min-w-0 flex items-center gap-3">
+          <div className="min-w-0">
             <div className="flex min-h-9 min-w-0 items-center gap-2">
               {back && (
                 // У узкой страницы на широком экране кнопка с подписью прижата к левому краю
@@ -59,8 +69,9 @@ export function Page({ title, description, actions, width = 'wide', back, childr
               <h1 className="min-w-0 truncate text-2xl font-semibold tracking-[-0.02em] text-fg">
                 {title}
               </h1>
+              {badge && <div className="ml-1 flex shrink-0 items-center">{badge}</div>}
             </div>
-            {description && <p className="text-[13px] text-subtle">{description}</p>}
+            {description && <p className="mt-1 text-[13px] text-subtle">{description}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>

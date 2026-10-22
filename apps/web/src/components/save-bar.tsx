@@ -46,7 +46,8 @@ export function SaveBar({
           <p
             role={error ? 'alert' : 'status'}
             className={cx(
-              'min-w-0 flex-1 text-[13px]',
+              // text-balance – перенесённые строки ровные и не упираются в кнопки.
+              'min-w-0 flex-1 pr-4 text-[13px] text-balance',
               // На узком экране без ошибки текст только для чтения с экрана – кнопкам нужно место.
               error ? 'text-danger' : 'text-muted max-sm:sr-only',
             )}

@@ -366,7 +366,9 @@ function UsageSection({ stage }: { stage: Stage }) {
             <li key={template.id}>
               <Link
                 to={`/templates/${template.id}`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sunken px-3.5 text-sm text-fg transition-colors hover:text-accent"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-sunken border
+                border-transparent px-3.5 text-sm text-fg transition-colors
+                hover:border-accent/50 hover:bg-accent/5 hover:text-accent"
               >
                 {template.name}
                 {template.archived && <span className="text-subtle">· архив</span>}
@@ -416,7 +418,7 @@ export function StagePage() {
   return (
     <Page
       title={stage?.name ?? 'Этап'}
-      description={stage?.archived && <Badge>В архиве</Badge>}
+      badge={stage?.archived && <Badge>В архиве</Badge>}
       width="narrow"
       back={BACK}
     >

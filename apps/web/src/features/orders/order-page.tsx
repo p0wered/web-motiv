@@ -49,7 +49,7 @@ export function OrderPage() {
   return (
     <Page
       title={data ? `Заказ ${data.number}` : 'Заказ'}
-      description={data && data.state !== 'active' && <OrderStateBadge state={data.state} />}
+      badge={data && data.state !== 'active' && <OrderStateBadge state={data.state} />}
       back={{ to: data?.state === 'draft' ? '/orders?view=drafts' : '/orders', label: 'Заказы' }}
       actions={
         data &&

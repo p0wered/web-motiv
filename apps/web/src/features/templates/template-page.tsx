@@ -258,7 +258,7 @@ export function TemplatePage() {
   return (
     <Page
       title={template?.name ?? 'Схема'}
-      description={template?.archived && <Badge>В архиве</Badge>}
+      badge={template?.archived && <Badge>В архиве</Badge>}
       width="narrow"
       back={BACK}
     >
