@@ -4,7 +4,7 @@ import {
   type TemplateStage,
   type TemplateStageInput,
 } from '@webmotiv/shared';
-import { Archive, GitBranch, Plus, X } from 'lucide-react';
+import { ChevronRight, GitBranch, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/button.tsx';
@@ -129,37 +129,39 @@ export function TemplateStagesEditor({ rows, onChange, library }: TemplateStages
               index > 0 &&
                 !dragging &&
                 'before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-line',
-              dragging && 'bg-surface px-2 shadow-popover',
+              dragging && 'bg-surface px-2 shadow-[0_0_24px_#0000006e]',
             )
           }
         >
           {(item, index, handle) => (
-            <div className="flex items-start gap-1.5 py-1.5">
+            <div className="flex items-start gap-1.5 py-2.5">
               <GripHandle handle={handle} label={`Переместить этап «${item.stage?.name ?? ''}»`} />
               <span className="tabular grid size-8 shrink-0 place-items-center rounded-lg bg-sunken text-[13px] font-medium text-muted">
                 {index + 1}
               </span>
-              <span className="min-w-0 flex-1 px-1.5 py-1">
-                {item.stage ? (
-                  <Link
-                    to={`/stages/${item.row.stageId}`}
-                    className="block truncate text-sm font-medium text-fg hover:text-accent"
-                  >
-                    {item.stage.name}
-                  </Link>
-                ) : (
-                  <span className="text-sm text-danger">Этап удалён</span>
-                )}
+              <span className="min-w-0 flex-1 px-1.5">
+                <span className="flex min-w-0 items-end gap-0.5">
+                  {item.stage ? (
+                    <Link
+                      to={`/stages/${item.row.stageId}`}
+                      className="truncate text-sm font-medium text-fg hover:text-accent"
+                    >
+                      {item.stage.name}
+                    </Link>
+                  ) : (
+                    <span className="text-sm text-danger">Этап удалён</span>
+                  )}
+                  <TransitionText
+                    transition={item.transition}
+                    auto={item.row.transition === 'auto'}
+                    nameOf={(id) => byId.get(id)?.name ?? 'этап удалён'}
+                  />
+                </span>
                 {item.stage && (
                   <span className="block truncate text-xs text-subtle">
                     {executorsLabel(item.stage.executors)}
                   </span>
                 )}
-                <TransitionText
-                  transition={item.transition}
-                  auto={item.row.transition === 'auto'}
-                  nameOf={(id) => byId.get(id)?.name ?? 'этап удалён'}
-                />
               </span>
               <Button
                 variant="ghost"
@@ -218,7 +220,7 @@ export function TemplateStagesEditor({ rows, onChange, library }: TemplateStages
   );
 }
 
-/** «→ Оплата», «→ Закупка или Отгрузка», «→ в архив». */
+/** «› Оплата», «› Развилка», «› В архив». */
 function TransitionText({
   transition,
   auto,
@@ -228,22 +230,19 @@ function TransitionText({
   auto: boolean;
   nameOf: (id: number) => string;
 }) {
-  const targets = [...transition.next.map(nameOf), ...(transition.toArchive ? ['в архив'] : [])];
+  const targets = [...transition.next.map(nameOf), ...(transition.toArchive ? ['В архив'] : [])];
+  const fork = targets.length > 1;
   return (
     <span
+      title={fork ? targets.join(' или ') : undefined}
       className={cx(
-        'mt-0.5 flex items-center gap-1 text-xs',
+        'flex min-w-0 shrink items-center pb-px text-xs',
         auto ? 'text-subtle' : 'text-accent-text',
       )}
     >
-      {transition.next.length === 0 && transition.toArchive ? (
-        <Archive aria-hidden size={12} strokeWidth={1.75} className="shrink-0" />
-      ) : (
-        <span aria-hidden>→</span>
-      )}
+      <ChevronRight aria-hidden size={14} strokeWidth={1.75} className="shrink-0" />
       <span className="truncate">
-        {targets.length === 0 ? 'некуда' : targets.join(' или ')}
-        {!auto && targets.length > 1 && ' – на выбор'}
+        {targets.length === 0 ? 'некуда' : fork ? 'Развилка' : targets[0]}
       </span>
     </span>
   );

@@ -47,17 +47,17 @@ export function TemporaryPasswordDialog({
         </>
       }
       actions={
-        <Button variant="primary" onClick={onClose}>
+        <Button variant="primary" className="px-5!" onClick={onClose}>
           Готово
         </Button>
       }
     >
-      <div className="flex flex-col gap-2 rounded-xl bg-sunken p-3">
-        <div className="flex items-baseline justify-between gap-3 text-[13px]">
+      <div className="flex flex-col divide-y divide-line rounded-xl bg-sunken px-3">
+        <div className="flex h-12 items-center justify-between gap-3 text-[13px]">
           <span className="text-subtle">Логин</span>
           <span className="font-mono text-fg select-all">{login}</span>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex h-12 items-center justify-between gap-3">
           <span className="text-[13px] text-subtle">Пароль</span>
           <span className="flex items-center gap-1">
             <span className="font-mono text-[15px] tracking-wide text-fg select-all">

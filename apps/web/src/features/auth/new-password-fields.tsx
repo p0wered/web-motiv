@@ -1,4 +1,5 @@
 import { PASSWORD_MIN_LENGTH, passwordProblem } from '@webmotiv/shared';
+import { useState } from 'react';
 import { PasswordInput } from '../../components/password-input.tsx';
 import { Field } from '../../components/ui.tsx';
 
@@ -18,8 +19,9 @@ export const PASSWORD_HINT = `Не короче ${PASSWORD_MIN_LENGTH} симв�
 
 /**
  * Новый пароль и повтор. Требования те же, что на сервере, и проверяются при вводе: пока пароль
- * короче минимума – общая подсказка, дальше – что именно не так. Несовпадение повтора видно,
- * только когда он набран целиком.
+ * набирается, короткая длина не ругается. Как только сотрудник ушёл из поля или взялся за повтор,
+ * любая проблема пароля (и длина тоже) показывается ошибкой – иначе кнопка заблокирована молча.
+ * Несовпадение повтора видно, когда он набран целиком или из него ушли.
  */
 export function NewPasswordFields({
   password,
@@ -30,18 +32,23 @@ export function NewPasswordFields({
   errors,
   showHint = true,
 }: NewPasswordFieldsProps) {
+  const [passwordLeft, setPasswordLeft] = useState(false);
+  const [confirmationLeft, setConfirmationLeft] = useState(false);
   const problem = password ? passwordProblem(password, { login }) : null;
+  const typing = !passwordLeft && !confirmation;
   const mismatch =
-    confirmation.length >= password.length && confirmation !== password
+    confirmation &&
+    confirmation !== password &&
+    (confirmation.length >= password.length || confirmationLeft)
       ? 'Пароли не совпадают'
       : undefined;
   return (
     <>
       <Field
         label="Новый пароль"
-        error={errors.password}
+        error={errors.password ?? (problem && !typing ? problem : undefined)}
         hint={
-          problem && password.length >= PASSWORD_MIN_LENGTH
+          problem && [...password].length >= PASSWORD_MIN_LENGTH
             ? problem
             : showHint
               ? PASSWORD_HINT
@@ -53,6 +60,7 @@ export function NewPasswordFields({
             id={id}
             value={password}
             onChange={(event) => onPasswordChange(event.target.value)}
+            onBlur={() => setPasswordLeft(true)}
             autoComplete="new-password"
             aria-describedby={describedBy}
             aria-invalid={invalid}
@@ -65,6 +73,7 @@ export function NewPasswordFields({
             id={id}
             value={confirmation}
             onChange={(event) => onConfirmationChange(event.target.value)}
+            onBlur={() => setConfirmationLeft(true)}
             autoComplete="new-password"
             aria-describedby={describedBy}
             aria-invalid={invalid}

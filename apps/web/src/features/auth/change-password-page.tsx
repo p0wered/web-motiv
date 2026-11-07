@@ -1,4 +1,4 @@
-import { KeyRound } from 'lucide-react';
+import { ChevronLeft, KeyRound } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useChangePassword, useLogout } from '../../api/auth.ts';
@@ -31,15 +31,9 @@ export function ChangePasswordPage() {
   return (
     <div className="flex min-h-full flex-col">
       <main className="flex flex-1 flex-col items-center justify-center gap-4 px-4 pb-[12vh]">
-        <div className="flex max-w-95 flex-col items-center gap-2 text-center">
-          <div className="flex items-center gap-3">
-            <KeyRound aria-hidden className="text-accent" />
-            <h1 className="text-lg font-semibold">Задайте свой пароль</h1>
-          </div>
-          <p className="text-[13px] text-subtle">
-            {me.fullName}, вы вошли с временным паролем. Придумайте свой – его будете знать только
-            вы.
-          </p>
+        <div className="flex items-center gap-3">
+          <KeyRound aria-hidden className="text-accent" size="20px"/>
+          <h1 className="text-lg font-semibold">Создание пароля</h1>
         </div>
 
         <form
@@ -52,30 +46,37 @@ export function ChangePasswordPage() {
             password={form.password}
             confirmation={form.confirmation}
             login={me.login}
+            showHint={false}
             onPasswordChange={(password) => setForm({ ...form, password })}
             onConfirmationChange={(confirmation) => setForm({ ...form, confirmation })}
             errors={errors}
           />
           {notice && <Notice tone="error">{notice}</Notice>}
-          <Button
-            type="submit"
-            variant="primary"
-            className="h-10"
-            disabled={
-              change.isPending || !newPasswordReady(form.password, form.confirmation, me.login)
-            }
-          >
-            {change.isPending ? 'Сохранение…' : 'Сохранить и продолжить'}
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="lg"
+              icon={ChevronLeft}
+              className="[&_svg]:size-5"
+              aria-label="Выйти"
+              title="Выйти"
+              onClick={() =>
+                logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })
+              }
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              className="flex-1"
+              disabled={
+                change.isPending || !newPasswordReady(form.password, form.confirmation, me.login)
+              }
+            >
+              {change.isPending ? 'Сохранение…' : 'Продолжить'}
+            </Button>
+          </div>
         </form>
-        <Button
-          variant="ghost"
-          onClick={() =>
-            logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })
-          }
-        >
-          Выйти
-        </Button>
       </main>
     </div>
   );

@@ -1,6 +1,6 @@
 import { plural, type Template } from '@webmotiv/shared';
-import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronRight, Plus } from 'lucide-react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router';
 import { useTemplates } from '../../api/templates.ts';
 import { buttonClasses } from '../../components/button.tsx';
@@ -34,7 +34,22 @@ const COLUMNS: Column<Template>[] = [
       return (
         <span className="block min-w-0">
           <span className="line-clamp-2 text-[13px] text-muted">
-            {template.stages.map((stage) => stage.name).join(' → ')}
+            {template.stages.map((stage, index) => (
+              <Fragment key={stage.id}>
+                {index > 0 && (
+                  <>
+                    {' '}
+                    <ChevronRight
+                      aria-label="затем"
+                      size={13}
+                      strokeWidth={1.75}
+                      className="inline align-[-2px] text-subtle"
+                    />{' '}
+                  </>
+                )}
+                {stage.name}
+              </Fragment>
+            ))}
           </span>
           {branches > 0 && (
             <span className="block text-xs text-subtle">

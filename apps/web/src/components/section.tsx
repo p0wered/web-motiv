@@ -3,7 +3,8 @@ import { type ReactNode, useEffect, useId, useState } from 'react';
 import { CARD, cx } from './ui.tsx';
 
 interface SectionProps {
-  title: string;
+  /** Без заголовка (и без description/aside) раздел – просто блок, без пустой строки над ним. */
+  title?: string;
   /** Пояснение под заголовком, над блоком – мелким серым текстом. */
   description?: ReactNode;
   /** Справа от заголовка – например, состояние сохранения. */
@@ -16,26 +17,35 @@ interface SectionProps {
 /** Раздел настроек: заголовок и пояснение над блоком, содержимое в блоке. */
 export function Section({ title, description, aside, bar, children }: SectionProps) {
   const id = useId();
+  const header = Boolean(title || description || aside);
   return (
     // tabIndex – чтобы строка сохранения могла вернуть фокус на раздел, когда сворачивается.
-    <section aria-labelledby={id} tabIndex={-1} className="flex flex-col gap-2 outline-none">
+    <section
+      aria-labelledby={title ? id : undefined}
+      tabIndex={-1}
+      className="flex flex-col gap-2 outline-none"
+    >
       {/* С пояснением aside стоит по низу – у его строки; без него – по центру заголовка. */}
-      <div
-        className={cx(
-          'flex justify-between gap-3 px-1.5',
-          description ? 'items-end' : 'items-center',
-        )}
-      >
-        <div className="min-w-0 flex-1">
-          <h2 id={id} className="text-sm font-semibold tracking-[-0.01em] text-fg">
-            {title}
-          </h2>
-          {description && (
-            <p className="mt-0.5 text-[13px] leading-relaxed text-subtle">{description}</p>
+      {header && (
+        <div
+          className={cx(
+            'flex justify-between gap-3 px-1.5',
+            description ? 'items-end' : 'items-center',
           )}
+        >
+          <div className="min-w-0 flex-1">
+            {title && (
+              <h2 id={id} className="text-sm font-semibold tracking-[-0.01em] text-fg">
+                {title}
+              </h2>
+            )}
+            {description && (
+              <p className="mt-0.5 text-[13px] leading-relaxed text-subtle">{description}</p>
+            )}
+          </div>
+          {aside}
         </div>
-        {aside}
-      </div>
+      )}
       <div className={cx(CARD, 'p-4')}>{children}</div>
       {bar}
     </section>
