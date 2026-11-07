@@ -115,4 +115,48 @@ describe('нельзя выдать права, которых нет у себ�
     });
     expect(removeAdmin.statusCode).toBe(403);
   });
+  it('кадровик не управляет учётной записью с правами, которых у него нет', async () => {
+    const t = await createTestApp();
+    const adminId = await addUser(t, { login: 'admin', roles: ['Администратор'] });
+    const admin2Id = await addUser(t, { login: 'admin2', roles: ['Администратор'] });
+    const plainId = await addUser(t, { login: 'plain' });
+    const admin = await loginAs(t, 'admin');
+    await createRole(t, admin, 'Кадровик', ['users.manage']);
+    await addUser(t, { login: 'hr', roles: ['Кадровик'] });
+    const hr = await loginAs(t, 'hr');
+
+    const reset = await t.app.inject({
+      method: 'POST',
+      url: `/api/users/${adminId}/password-reset`,
+      headers: hr,
+    });
+    expect(reset.statusCode).toBe(403);
+    expect(reset.json()).not.toHaveProperty('temporaryPassword');
+
+    for (const request of [
+      { method: 'PATCH' as const, url: `/api/users/${adminId}`, payload: { isActive: false } },
+      { method: 'PATCH' as const, url: `/api/users/${adminId}`, payload: { login: 'renamed' } },
+      { method: 'DELETE' as const, url: `/api/users/${adminId}/sessions` },
+    ]) {
+      const response = await t.app.inject({ ...request, headers: hr });
+      expect(response.statusCode, `${request.method} ${request.url}`).toBe(403);
+    }
+    // Пароль и сеанс администратора не тронуты.
+    expect((await t.app.inject({ url: '/api/auth/me', headers: admin })).statusCode).toBe(200);
+
+    const resetPlain = await t.app.inject({
+      method: 'POST',
+      url: `/api/users/${plainId}/password-reset`,
+      headers: hr,
+    });
+    expect(resetPlain.statusCode).toBe(200);
+
+    // Администратор по-прежнему управляет другим администратором.
+    const byAdmin = await t.app.inject({
+      method: 'POST',
+      url: `/api/users/${admin2Id}/password-reset`,
+      headers: admin,
+    });
+    expect(byAdmin.statusCode).toBe(200);
+  });
 });

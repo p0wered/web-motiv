@@ -28,6 +28,21 @@ describe('app', () => {
     expect(headers['permissions-policy']).toContain('camera=()');
   });
 
+  it.each(['/%61pi/users', '/ap%69/events', '/%61%70%69/roles'])(
+    'не пускает к API в обход проверки входа через закодированный адрес (%s)',
+    async (url) => {
+      const { app } = await createTestApp();
+      const response = await app.inject({ method: 'GET', url });
+      expect(response.statusCode).toBe(401);
+    },
+  );
+
+  it('проверяет CSRF и для закодированного адреса API', async () => {
+    const { app } = await createTestApp();
+    const response = await app.inject({ method: 'POST', url: '/%61pi/health' });
+    expect(response.statusCode).toBe(403);
+  });
+
   it('отклоняет изменяющий запрос без CSRF-заголовка', async () => {
     const { app } = await createTestApp();
     const response = await app.inject({ method: 'POST', url: '/api/health' });

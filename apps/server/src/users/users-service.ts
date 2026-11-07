@@ -1,14 +1,15 @@
 // Сотрудники: создание с временным паролем, правка, блокировка, сброс пароля, сеансы.
-import type {
-  createUserRequestSchema,
-  updateUserRequestSchema,
-  User,
-  UserDetail,
+import {
+  type createUserRequestSchema,
+  PERMISSION_LABELS,
+  type updateUserRequestSchema,
+  type User,
+  type UserDetail,
 } from '@webmotiv/shared';
 import { and, asc, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { keepingAnAdmin } from '../auth/admins.ts';
-import { type ActorPermissions, assertCanGrantRole } from '../auth/grants.ts';
+import { type ActorPermissions, assertCanGrantRole, missingPermissions } from '../auth/grants.ts';
 import type { PasswordHasher } from '../auth/passwords.ts';
 import { loadAccess, type SessionStore } from '../auth/session-store.ts';
 import { generateTemporaryPassword } from '../auth/temporary-password.ts';
@@ -33,6 +34,27 @@ export function findUserByLogin(db: AppDb | Tx, login: string) {
     .from(users)
     .where(eq(sql`lower(${users.login})`, login.trim().toLowerCase()))
     .get();
+}
+
+/**
+ * Чужой учётной записью (сброс пароля, блокировка, правка, завершение сеансов) управляет только
+ * тот, у кого есть все её права: иначе сотрудник с правом «Управлять сотрудниками» сбросил бы
+ * пароль администратору и вошёл под ним.
+ */
+function assertCanManageUser(
+  db: AppDb | Tx,
+  actor: Actor,
+  target: { id: number; fullName: string },
+): void {
+  const permissions = loadAccess(db, [target.id]).get(target.id)?.permissions ?? new Set();
+  const missing = missingPermissions(actor.permissions, [...permissions]);
+  if (missing.length > 0) {
+    throw new HttpError(
+      403,
+      `У сотрудника «${target.fullName}» есть права, которых нет у вас: ` +
+        `${missing.map((permission) => PERMISSION_LABELS[permission]).join(', ')}.`,
+    );
+  }
 }
 
 export class UsersService {
@@ -107,6 +129,7 @@ export class UsersService {
     this.db.transaction((tx) => {
       const current = tx.select().from(users).where(eq(users.id, id)).get();
       if (!current) throw notFound('Сотрудник не найден');
+      if (actor.id !== id) assertCanManageUser(tx, actor, current);
       const changes: Record<string, { from: unknown; to: unknown }> = {};
 
       keepingAnAdmin(tx, () => {
@@ -169,6 +192,7 @@ export class UsersService {
     if (actor.id === id) throw new HttpError(409, 'Свой пароль меняйте в профиле.');
     const user = this.db.select().from(users).where(eq(users.id, id)).get();
     if (!user) throw notFound('Сотрудник не найден');
+    assertCanManageUser(this.db, actor, user);
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await this.hasher.hash(temporaryPassword);
     this.db.transaction((tx) => {
@@ -192,6 +216,7 @@ export class UsersService {
   terminateSessions(id: number, actor: Actor): number {
     const user = this.db.select().from(users).where(eq(users.id, id)).get();
     if (!user) throw notFound('Сотрудник не найден');
+    if (actor.id !== id) assertCanManageUser(this.db, actor, user);
     return this.db.transaction((tx) => {
       const terminated = this.sessions.deleteForUser(tx, id);
       recordEvent(tx, {

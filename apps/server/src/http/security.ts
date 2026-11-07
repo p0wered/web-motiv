@@ -53,8 +53,26 @@ export async function registerSecurity(app: FastifyInstance): Promise<void> {
   });
 }
 
+/**
+ * Запрос к API – по маршруту, который выбрал роутер, а не по строке адреса: роутер раскодирует
+ * `%xx`, и `/%61pi/users` попадает в `/api/users`. Сравнение с сырым адресом пропускало такие
+ * запросы мимо проверок входа и CSRF. Для ненайденных маршрутов – раскодированный путь.
+ */
 export function isApi(request: FastifyRequest): boolean {
-  return request.url === '/api' || request.url.startsWith('/api/');
+  return isApiPath(request.routeOptions.url ?? decodedPath(request.url));
+}
+
+function isApiPath(path: string): boolean {
+  return path === '/api' || path.startsWith('/api/');
+}
+
+function decodedPath(url: string): string {
+  const path = url.split('?')[0] ?? '';
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
 }
 
 /**
