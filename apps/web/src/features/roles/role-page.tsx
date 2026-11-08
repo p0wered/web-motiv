@@ -57,7 +57,7 @@ export function RoleNewPage() {
 
   return (
     <Page title="Новая роль" width="narrow" back={BACK}>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-8">
+      <form onSubmit={submit} noValidate className="flex flex-1 flex-col gap-8">
         <Section title="Роль">
           <NameField
             value={form.name}
@@ -68,22 +68,21 @@ export function RoleNewPage() {
         <Section
           title="Права"
           description="Без прав сотрудник с этой ролью только заполняет свои этапы заказов"
-          bar={
-            <SaveBar
-              open
-              error={barError(create.error)}
-              submitLabel="Создать роль"
-              message="Права можно поменять в любой момент"
-              icon={Plus}
-              onReset={() => navigate('/roles')}
-            />
-          }
         >
           <PermissionChecklist
             value={form.permissions}
             onChange={(permissions) => setForm({ ...form, permissions })}
           />
         </Section>
+        <SaveBar
+          open
+          pinned
+          error={barError(create.error)}
+          submitLabel="Создать роль"
+          message="Права можно поменять в любой момент"
+          icon={Plus}
+          onReset={() => navigate('/roles')}
+        />
       </form>
     </Page>
   );

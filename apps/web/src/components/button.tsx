@@ -3,7 +3,14 @@ import { type ButtonHTMLAttributes, forwardRef } from 'react';
 import { cx } from './ui.tsx';
 
 type ButtonVariant =
-  'primary' | 'secondary' | 'outline' | 'ghost' | 'text' | 'danger-soft' | 'danger-ghost';
+  | 'primary'
+  | 'secondary'
+  | 'outline'
+  | 'ghost'
+  | 'text'
+  | 'danger-text'
+  | 'danger-soft'
+  | 'danger-ghost';
 /** `lg` – в хедере: по высоте совпадает со строкой поиска (h-10). */
 type ButtonSize = 'md' | 'lg';
 /** `xl` – у кнопок действий в шапке страницы. */
@@ -25,6 +32,7 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   ghost: `text-fg ${ACCENT_FRAME} [&_svg]:transition-colors hover:[&_svg]:text-accent`,
   // Как ссылка: без фона, рамки, высоты и отступов – встаёт вровень с краем карточки.
   text: 'text-accent-text hover:text-accent',
+  'danger-text': 'text-danger hover:text-danger/80',
   // Опасные действия: «Удалить», «Заблокировать» – и на странице, и в подтверждении.
   'danger-soft': 'border border-transparent bg-danger-soft text-danger hover:border-danger/50',
   'danger-ghost':
@@ -68,7 +76,9 @@ export function buttonClasses({
     BUTTON_BASE,
     BUTTON_ROUNDED[rounded],
     // У text ни высоты, ни отступов: она высотой в строку и встаёт по оси соседнего текста.
-    square ? sizes.square : variant !== 'text' && cx(sizes.height, 'px-3'),
+    square
+      ? sizes.square
+      : variant !== 'text' && variant !== 'danger-text' && cx(sizes.height, 'px-3'),
     pressed ? BUTTON_PRESSED : BUTTON_VARIANTS[variant],
     className,
   );

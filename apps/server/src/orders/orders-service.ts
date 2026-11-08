@@ -418,7 +418,11 @@ export class OrdersService {
       .where(eq(files.orderId, id))
       .orderBy(asc(files.uploadedAt), asc(files.version))
       .all();
-    const history: AuditEvent[] = queryEvents(this.db, { orderId: id, limit: 200 }).items;
+    // IP – данные журнала (право «Журнал»); в карточке заказа их видят только с этим правом.
+    const audit = viewer.permissions.has('audit.view');
+    const history: AuditEvent[] = queryEvents(this.db, { orderId: id, limit: 200 }).items.map(
+      (event) => (audit ? event : { ...event, ip: null }),
+    );
     const stageById = new Map(stageRows.map((stage) => [stage.id, stage]));
     const manage = viewer.permissions.has('orders.manage');
     const responsible = order.responsibleId === viewer.id;
@@ -1250,23 +1254,17 @@ export class OrdersService {
   }
 
   private subsOf(db: AppDb | Tx, orderIds: number[]): SubRow[] {
-    if (orderIds.length === 0) return [];
-    return db
-      .select()
-      .from(subOrders)
-      .where(inArray(subOrders.orderId, orderIds))
-      .orderBy(asc(subOrders.id))
-      .all();
+    return chunks(orderIds)
+      .flatMap((part) => db.select().from(subOrders).where(inArray(subOrders.orderId, part)).all())
+      .sort((a, b) => a.id - b.id);
   }
 
   private movesOf(db: AppDb | Tx, subIds: number[]): MoveRow[] {
-    if (subIds.length === 0) return [];
-    return db
-      .select()
-      .from(subOrderMoves)
-      .where(inArray(subOrderMoves.subOrderId, subIds))
-      .orderBy(asc(subOrderMoves.id))
-      .all();
+    return chunks(subIds)
+      .flatMap((part) =>
+        db.select().from(subOrderMoves).where(inArray(subOrderMoves.subOrderId, part)).all(),
+      )
+      .sort((a, b) => a.id - b.id);
   }
 
   private valuesOf(db: AppDb | Tx, subId: number, stageId: number): StageValues {
@@ -1369,14 +1367,19 @@ export class OrdersService {
     const refs = loadRefs(this.db);
     const statusesById = statusRefs(this.db);
     const stageById = new Map(
-      this.db
-        .select()
-        .from(orderStages)
-        .where(inArray(orderStages.orderId, ids))
-        .all()
+      chunks(ids)
+        .flatMap((part) =>
+          this.db.select().from(orderStages).where(inArray(orderStages.orderId, part)).all(),
+        )
         .map((stage) => [stage.id, stage]),
     );
     const subs = this.subsOf(this.db, ids);
+    const subsByOrder = new Map<number, SubRow[]>();
+    for (const sub of subs) {
+      const list = subsByOrder.get(sub.orderId);
+      if (list) list.push(sub);
+      else subsByOrder.set(sub.orderId, [sub]);
+    }
     const templateNames = new Map(
       this.db
         .select({ id: templates.id, name: templates.name })
@@ -1394,32 +1397,42 @@ export class OrdersService {
 
     return rows.map((order) => ({
       ...this.summaryBase(order, refs, templateNames),
-      subOrders: subs
-        .filter((sub) => sub.orderId === order.id)
-        .map((sub) => {
-          const stage = sub.currentStageId === null ? undefined : stageById.get(sub.currentStageId);
-          return {
-            id: sub.id,
-            kind: sub.kind,
-            number: subNumber(order, sub),
-            state: sub.state,
-            createdAt: sub.createdAt.toISOString(),
-            stage: stage
-              ? {
-                  id: stage.id,
-                  libraryId: stage.sourceStageId,
-                  name: stage.name,
-                  position: stage.position,
-                  executors: executorsView(stage.executors, refs),
-                }
-              : null,
-            status: sub.statusId === null ? null : (statusesById.get(sub.statusId) ?? null),
-            cancelled: sub.state === 'archived' && lastMoveKind.get(sub.id) === 'cancel',
-            waitingForMe: sub.state === 'active' && isExecutorOf(viewer, order, stage),
-          };
-        }),
+      subOrders: (subsByOrder.get(order.id) ?? []).map((sub) => {
+        const stage = sub.currentStageId === null ? undefined : stageById.get(sub.currentStageId);
+        return {
+          id: sub.id,
+          kind: sub.kind,
+          number: subNumber(order, sub),
+          state: sub.state,
+          createdAt: sub.createdAt.toISOString(),
+          stage: stage
+            ? {
+                id: stage.id,
+                libraryId: stage.sourceStageId,
+                name: stage.name,
+                position: stage.position,
+                executors: executorsView(stage.executors, refs),
+              }
+            : null,
+          status: sub.statusId === null ? null : (statusesById.get(sub.statusId) ?? null),
+          cancelled: sub.state === 'archived' && lastMoveKind.get(sub.id) === 'cancel',
+          waitingForMe: sub.state === 'active' && isExecutorOf(viewer, order, stage),
+        };
+      }),
     }));
   }
+}
+
+/**
+ * Списки id – порциями: SQLite не принимает в одном запросе больше 32 766 параметров, и без
+ * порций список заказов ломался бы, как только видимых заказов станет больше.
+ */
+const ID_CHUNK = 500;
+
+function chunks<T>(items: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += ID_CHUNK) out.push(items.slice(i, i + ID_CHUNK));
+  return out;
 }
 
 function refOf(refs: Map<number, UserRef>, id: number): UserRef {

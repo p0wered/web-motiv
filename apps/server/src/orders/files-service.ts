@@ -3,7 +3,7 @@
 // потоком во временный файл и атомарный перенос, на диске – UUID вместо имени.
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { rename, rm, stat } from 'node:fs/promises';
+import { rename, rm, stat, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -13,9 +13,10 @@ import {
   FILE_SIZE_LIMIT,
   fileExtension,
   FILES_PER_FIELD_LIMIT,
+  VERSIONS_PER_DOCUMENT_LIMIT,
 } from '@webmotiv/shared';
-import { eq, max } from 'drizzle-orm';
-import type { AppDb } from '../db/db.ts';
+import { count, eq, max } from 'drizzle-orm';
+import type { AppDb, Tx } from '../db/db.ts';
 import { financeEntries, files } from '../db/schema.ts';
 import { recordEvent } from '../events/event-log.ts';
 import { HttpError, notFound } from '../http/errors.ts';
@@ -85,13 +86,36 @@ type Placement = Pick<
   | 'financeEntryId'
 > & { number: string; subOrder: string | null; stage: string | null };
 
+/**
+ * Сколько места должно остаться на диске данных после загрузки: на нём же база, её журнал и
+ * резервные копии – если диск заполнить документами, перестанет работать всё.
+ */
+export const MIN_FREE_DISK_BYTES = 1024 ** 3;
+
+/** Свободное место в каталоге (для непривилегированного процесса). */
+async function freeDiskBytes(dir: string): Promise<number> {
+  const info = await statfs(dir);
+  return info.bavail * info.bsize;
+}
+
+export interface FilesServiceOptions {
+  freeBytes?: (dir: string) => Promise<number>;
+}
+
 export class FilesService {
   private readonly db: AppDb;
   private readonly paths: DataPaths;
   private readonly orders: OrdersService;
+  private readonly freeBytes: (dir: string) => Promise<number>;
 
-  constructor(db: AppDb, paths: DataPaths, orders: OrdersService) {
+  constructor(
+    db: AppDb,
+    paths: DataPaths,
+    orders: OrdersService,
+    options: FilesServiceOptions = {},
+  ) {
     this.db = db;
+    this.freeBytes = options.freeBytes ?? freeDiskBytes;
     this.paths = paths;
     this.orders = orders;
   }
@@ -115,14 +139,19 @@ export class FilesService {
       );
     }
     const id = randomUUID();
-    let placement: Placement;
     try {
-      placement = this.place(input.target, id, viewer);
+      // Первая проверка – до приёма файла, чтобы не качать 25 МБ зря. Окончательная – в
+      // транзакции записи: за время загрузки параллельный запрос мог занять место или версию.
+      this.place(input.target, id, viewer, this.db);
+      if ((await this.freeBytes(this.paths.filesDir)) < MIN_FREE_DISK_BYTES + FILE_SIZE_LIMIT) {
+        throw new HttpError(507, 'На сервере заканчивается место. Сообщите администратору.');
+      }
     } catch (error) {
       throw reject(error);
     }
 
     const tmpPath = path.join(this.paths.tmpDir, `${id}.upload`);
+    const finalPath = path.join(this.paths.filesDir, id);
     const hash = createHash('sha256');
     let size = 0;
     let head = Buffer.alloc(0);
@@ -146,44 +175,69 @@ export class FilesService {
       if (!matchesSignature(head, type)) {
         throw new HttpError(422, `Содержимое файла не похоже на ${extension.toUpperCase()}.`);
       }
-      await rename(tmpPath, path.join(this.paths.filesDir, id));
+      await rename(tmpPath, finalPath);
     } catch (error) {
       await rm(tmpPath, { force: true });
       throw error;
     }
 
-    const { number, subOrder, stage, ...row } = placement;
-    this.db.transaction((tx) => {
-      tx.insert(files)
-        .values({
-          id,
-          ...row,
-          originalName: name,
+    let orderId: number;
+    try {
+      orderId = this.db.transaction((tx) =>
+        this.record(tx, input.target, id, viewer, {
+          name,
           mime: type.mime,
           size,
           sha256: hash.digest('hex'),
-          uploadedBy: viewer.id,
-          uploadedAt: new Date(),
-        })
-        .run();
-      const { order } = this.orders.load(tx, row.orderId, viewer);
-      this.orders.touchOrder(tx, order);
-      recordEvent(tx, {
-        actorId: viewer.id,
-        action: 'order.file_uploaded',
-        entityType: 'file',
-        entityId: id,
-        orderId: row.orderId,
-        ip: viewer.ip,
-        payload: {
-          number,
-          ...(subOrder ? { subOrder } : {}),
-          ...(stage ? { stage } : {}),
-          ...(row.financeEntryId !== null ? { finance: true } : {}),
-          name,
-          version: row.version,
-        },
-      });
+        }),
+      );
+    } catch (error) {
+      // Без строки в базе файл никто не найдёт и не удалит – убираем сразу.
+      await rm(finalPath, { force: true });
+      throw error;
+    }
+    return orderId;
+  }
+
+  /** Строка файла и событие – в транзакции, с окончательной проверкой места в поле и версии. */
+  private record(
+    tx: Tx,
+    target: UploadTarget,
+    id: string,
+    viewer: Viewer,
+    file: { name: string; mime: string; size: number; sha256: string },
+  ): number {
+    const { name } = file;
+    const { number, subOrder, stage, ...row } = this.place(target, id, viewer, tx);
+    tx.insert(files)
+      .values({
+        id,
+        ...row,
+        originalName: name,
+        mime: file.mime,
+        size: file.size,
+        sha256: file.sha256,
+        uploadedBy: viewer.id,
+        uploadedAt: new Date(),
+      })
+      .run();
+    const { order } = this.orders.load(tx, row.orderId, viewer);
+    this.orders.touchOrder(tx, order);
+    recordEvent(tx, {
+      actorId: viewer.id,
+      action: 'order.file_uploaded',
+      entityType: 'file',
+      entityId: id,
+      orderId: row.orderId,
+      ip: viewer.ip,
+      payload: {
+        number,
+        ...(subOrder ? { subOrder } : {}),
+        ...(stage ? { stage } : {}),
+        ...(row.financeEntryId !== null ? { finance: true } : {}),
+        name,
+        version: row.version,
+      },
     });
     return row.orderId;
   }
@@ -280,15 +334,15 @@ export class FilesService {
   }
 
   /** Файл с заказом (и подзаказом, этапом) – если сотрудник видит заказ; иначе 404. */
-  private load(fileId: string, viewer: Viewer) {
-    const row = this.db.select().from(files).where(eq(files.id, fileId)).get();
+  private load(fileId: string, viewer: Viewer, db: AppDb | Tx = this.db) {
+    const row = db.select().from(files).where(eq(files.id, fileId)).get();
     if (!row) throw notFound('Файл не найден');
     try {
       if (row.subOrderId === null) {
-        const { order } = this.orders.load(this.db, row.orderId, viewer);
+        const { order } = this.orders.load(db, row.orderId, viewer);
         return { row, order, sub: null, stage: null };
       }
-      const { order, sub, stages } = this.orders.loadSub(this.db, row.subOrderId, viewer);
+      const { order, sub, stages } = this.orders.loadSub(db, row.subOrderId, viewer);
       const stage = stages.find((item) => item.id === row.orderStageId) ?? null;
       return { row, order, sub, stage, stages };
     } catch (error) {
@@ -304,16 +358,16 @@ export class FilesService {
   }
 
   /** Где окажется новый файл и можно ли его туда положить. */
-  private place(target: UploadTarget, id: string, viewer: Viewer): Placement {
+  private place(target: UploadTarget, id: string, viewer: Viewer, db: AppDb | Tx): Placement {
     switch (target.kind) {
       case 'field': {
-        const { order, sub, stages } = this.orders.loadSub(this.db, target.subOrderId, viewer);
+        const { order, sub, stages } = this.orders.loadSub(db, target.subOrderId, viewer);
         const stage = stages.find((row) => row.id === target.stageId);
         if (!stage) throw notFound('Этап не найден');
         assertCanAct(viewer, order, sub, stage);
         const field = stage.fields.find((item) => item.id === target.fieldId);
         if (!field || field.type !== 'file') throw notFound('В этапе нет такого поля для файлов');
-        const existing = documentCounts(this.db, sub.id, stage.id).get(field.id) ?? 0;
+        const existing = documentCounts(db, sub.id, stage.id).get(field.id) ?? 0;
         if (!field.multiple && existing >= 1) {
           throw new HttpError(
             409,
@@ -337,7 +391,7 @@ export class FilesService {
         };
       }
       case 'version': {
-        const file = this.load(target.fileId, viewer);
+        const file = this.load(target.fileId, viewer, db);
         if (file.row.financeEntryId !== null) {
           this.assertFinanceEdit(viewer);
         } else {
@@ -350,8 +404,20 @@ export class FilesService {
             );
           }
         }
+        const versions =
+          db
+            .select({ n: count() })
+            .from(files)
+            .where(eq(files.documentId, file.row.documentId))
+            .get()?.n ?? 0;
+        if (versions >= VERSIONS_PER_DOCUMENT_LIMIT) {
+          throw new HttpError(
+            409,
+            `Не больше ${VERSIONS_PER_DOCUMENT_LIMIT} версий документа. Удалите документ и загрузите заново.`,
+          );
+        }
         const last =
-          this.db
+          db
             .select({ version: max(files.version) })
             .from(files)
             .where(eq(files.documentId, file.row.documentId))
@@ -370,7 +436,7 @@ export class FilesService {
         };
       }
       case 'finance': {
-        const entry = this.db
+        const entry = db
           .select()
           .from(financeEntries)
           .where(eq(financeEntries.id, target.entryId))
@@ -378,13 +444,13 @@ export class FilesService {
         if (!entry) throw notFound('Запись не найдена');
         let order;
         try {
-          order = this.orders.load(this.db, entry.orderId, viewer).order;
+          order = this.orders.load(db, entry.orderId, viewer).order;
         } catch {
           throw notFound('Запись не найдена');
         }
         this.assertFinanceEdit(viewer);
         const documents = new Set(
-          this.db
+          db
             .select({ documentId: files.documentId })
             .from(files)
             .where(eq(files.financeEntryId, entry.id))

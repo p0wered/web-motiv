@@ -87,6 +87,7 @@ export function OrdersPage() {
   return (
     <Page
       title="Заказы"
+      description="На каком этапе каждый заказ и в каком он статусе"
       actions={
         canCreate && (
           <Link to="/orders/new" className={buttonClasses({ variant: 'primary', rounded: 'xl' })}>

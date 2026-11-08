@@ -106,27 +106,24 @@ export function TemplateNewPage() {
 
   return (
     <Page title="Новая схема" width="narrow" back={BACK}>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-8">
+      <form onSubmit={submit} noValidate className="flex flex-1 flex-col gap-8">
         <Section title="Схема">
           <InfoFields value={info} onChange={setInfo} errors={errors} autoFocus />
         </Section>
-        <Section
-          title="Этапы"
-          bar={
-            <SaveBar
-              open
-              error={errors.stages ?? barError(create.error)}
-              submitLabel="Создать схему"
-              message="По схеме можно будет создавать заказы"
-              icon={Plus}
-              onReset={() => navigate('/templates')}
-            />
-          }
-        >
+        <Section title="Этапы">
           <WithLibrary>
             {(library) => <TemplateStagesEditor rows={rows} onChange={setRows} library={library} />}
           </WithLibrary>
         </Section>
+        <SaveBar
+          open
+          pinned
+          error={errors.stages ?? barError(create.error)}
+          submitLabel="Создать схему"
+          message="По схеме можно будет создавать заказы"
+          icon={Plus}
+          onReset={() => navigate('/templates')}
+        />
       </form>
     </Page>
   );

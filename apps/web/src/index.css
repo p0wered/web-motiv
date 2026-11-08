@@ -35,7 +35,7 @@
   --danger-soft: #fef3f2;
   --success: #09980b;
   --success-soft: #09980b1a;
-  --shadow-popover: 0 8px 24px -6px rgb(24 24 27 / 0.14), 0 2px 6px -2px rgb(24 24 27 / 0.08);
+  --shadow-popover: 0 4px 24px rgb(0 0 0 / 0.08);
   --shadow-card: 0 1px 12px rgb(24 24 27 / 0.05), 0 1px 3px -1px rgb(24 24 27 / 0.04);
 }
 
@@ -63,7 +63,7 @@
   --danger-soft: #2a1614;
   --success: #3fae40;
   --success-soft: #3f93401a;
-  --shadow-popover: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 8px -2px rgb(0 0 0 / 0.5);
+  --shadow-popover: 0 4px 32px rgb(0 0 0 / 0.3);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 

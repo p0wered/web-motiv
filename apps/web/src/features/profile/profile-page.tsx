@@ -32,7 +32,7 @@ function SessionsSection() {
       description="Где выполнен вход в вашу учётную запись"
       aside={
         others > 0 && (
-          <Button variant="danger-ghost" onClick={() => setConfirmOthers(true)}>
+          <Button variant="danger-text" onClick={() => setConfirmOthers(true)}>
             Завершить остальные
           </Button>
         )

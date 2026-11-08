@@ -35,7 +35,7 @@ export function OrderNewPage() {
 
   return (
     <Page title="Новый заказ" width="narrow" back={{ to: '/orders', label: 'Заказы' }}>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-8">
+      <form onSubmit={submit} noValidate className="flex flex-1 flex-col gap-8">
         <Section title="Заказ">
           <div className="flex flex-col gap-4">
             <Field label="Номер" error={errors.number}>
@@ -72,25 +72,7 @@ export function OrderNewPage() {
             </Field>
           </div>
         </Section>
-        <Section
-          title="Схема"
-          description="По каким этапам пойдёт заказ"
-          bar={
-            <SaveBar
-              open
-              error={
-                errors.templateId ??
-                (create.isError && !isApiError(create.error, 422)
-                  ? create.error.message
-                  : undefined)
-              }
-              submitLabel="Создать черновик"
-              message="Черновик видите только вы – запустите его, когда всё готово"
-              icon={Plus}
-              onReset={() => navigate('/orders')}
-            />
-          }
-        >
+        <Section title="Схема" description="По каким этапам пойдёт заказ">
           {templates.isPending && <Loading />}
           {templates.isError && (
             <LoadError error={templates.error} onRetry={() => void templates.refetch()} />
@@ -114,6 +96,18 @@ export function OrderNewPage() {
             </div>
           )}
         </Section>
+        <SaveBar
+          open
+          pinned
+          error={
+            errors.templateId ??
+            (create.isError && !isApiError(create.error, 422) ? create.error.message : undefined)
+          }
+          submitLabel="Создать черновик"
+          message="Черновик видите только вы – запустите его, когда всё готово"
+          icon={Plus}
+          onReset={() => navigate('/orders')}
+        />
       </form>
     </Page>
   );

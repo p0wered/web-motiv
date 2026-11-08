@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StageField } from '@webmotiv/shared';
 import { createStage, createTemplate } from './catalog.ts';
+import type { AppDeps } from '../app.ts';
 import { addUser, CSRF, createTestApp, loginAs, type TestApp } from './test-app.ts';
 
 export const PDF = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n');
@@ -27,8 +28,8 @@ const field = (type: StageField['type'], label: string, required: boolean, extra
  * этапу лично, без роли) заказывает у поставщика, склад отгружает. Схема с развилкой:
  * Приём → Счёт → (Закупка → Отгрузка | Отгрузка) → архив.
  */
-export async function setupOffice() {
-  const t: TestApp = await createTestApp();
+export async function setupOffice(deps: Pick<AppDeps, 'freeDiskBytes'> = {}) {
+  const t: TestApp = await createTestApp({}, deps);
   await addUser(t, { login: 'admin', roles: ['Администратор'] });
   const admin = await loginAs(t, 'admin');
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LoginLimiter } from './login-limiter.ts';
 
 const options = {
-  freeAttempts: { login: 3, ip: 10 },
+  freeAttempts: { pair: 3, login: 3, ip: 10 },
   baseDelayMs: 30_000,
   maxDelayMs: 15 * 60_000,
   forgetAfterMs: 60 * 60_000,
@@ -38,5 +38,22 @@ describe('LoginLimiter', () => {
     expect(limiter.size).toBeLessThanOrEqual(100);
     limiter.recordFailure(key, 10 * 60 * 60_000);
     expect(limiter.size).toBe(1);
+  });
+  it('переполнение не стирает действующую паузу', () => {
+    const limiter = new LoginLimiter(options);
+    for (let i = 0; i < 4; i++) limiter.recordFailure(key, 0);
+    expect(limiter.retryAfterSeconds(key, 0)).toBe(30);
+    for (let i = 0; i < 500; i++) limiter.recordFailure([{ kind: 'login', value: `u${i}` }], 1);
+    expect(limiter.size).toBeLessThanOrEqual(100);
+    expect(limiter.retryAfterSeconds(key, 2)).toBeGreaterThan(0);
+  });
+
+  it('снятая заранее учтённая попытка снимает и паузу', () => {
+    const limiter = new LoginLimiter(options);
+    for (let i = 0; i < 4; i++) limiter.recordFailure(key, 0);
+    expect(limiter.retryAfterSeconds(key, 0)).toBe(30);
+    limiter.undoFailure(key, 0);
+    expect(limiter.failures({ kind: 'login', value: 'Ivanov' }, 0)).toBe(3);
+    expect(limiter.retryAfterSeconds(key, 0)).toBe(0);
   });
 });

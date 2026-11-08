@@ -1,10 +1,17 @@
-// Ограничение попыток входа (PLAN.md §7.1): по IP и по логину, с нарастающей паузой вместо
-// вечной блокировки – иначе злоумышленник мог бы заблокировать чужую учётку. Хранится в памяти:
-// сервер один, а после перезапуска начать заново – нормально.
+// Ограничение попыток входа (PLAN.md §7.1): по IP, по паре «логин + IP» и по логину в целом,
+// с нарастающей паузой вместо вечной блокировки. Хранится в памяти: сервер один, а после
+// перезапуска начать заново – нормально.
+//
+// Как ключи применяет маршрут входа (auth-routes.ts):
+// - IP и пара «логин + IP» отклоняют запрос сразу;
+// - общий ключ логина отклоняет только адреса, с которых по этому логину уже ошибались. Иначе
+//   любой мог бы чужими ошибками не пускать сотрудника с его верным паролем.
+// Попытка учитывается до проверки пароля (`recordFailure`) и снимается при успехе
+// (`undoFailure`): параллельные запросы видят друг друга и не обходят лимит.
 
 export interface LimiterOptions {
-  /** Сколько неудачных попыток подряд проходит без паузы – для логина и для IP. */
-  freeAttempts: { login: number; ip: number };
+  /** Сколько неудачных попыток подряд проходит без паузы – для каждого вида ключа. */
+  freeAttempts: Record<LimiterKey['kind'], number>;
   /** Пауза после первой попытки сверх бесплатных; дальше удваивается. */
   baseDelayMs: number;
   maxDelayMs: number;
@@ -16,7 +23,7 @@ export interface LimiterOptions {
 
 export const DEFAULT_LIMITER_OPTIONS: LimiterOptions = {
   // Весь офис может выходить в интернет с одного IP – ему нужен запас побольше.
-  freeAttempts: { login: 5, ip: 20 },
+  freeAttempts: { pair: 5, login: 10, ip: 20 },
   baseDelayMs: 30_000,
   maxDelayMs: 15 * 60_000,
   forgetAfterMs: 60 * 60_000,
@@ -30,8 +37,13 @@ interface Entry {
 }
 
 export interface LimiterKey {
-  kind: 'login' | 'ip';
+  /** `pair` – логин и IP вместе, значение собирает `pairKey`. */
+  kind: 'login' | 'ip' | 'pair';
   value: string;
+}
+
+export function pairKey(login: string, ip: string): LimiterKey {
+  return { kind: 'pair', value: `${login.toLowerCase()}|${ip}` };
 }
 
 export class LoginLimiter {
@@ -52,6 +64,11 @@ export class LoginLimiter {
     return until > now ? Math.ceil((until - now) / 1000) : 0;
   }
 
+  /** Сколько ошибок сейчас учтено по ключу. */
+  failures(key: LimiterKey, now = Date.now()): number {
+    return this.current(key, now)?.failures ?? 0;
+  }
+
   recordFailure(keys: LimiterKey[], now = Date.now()): void {
     for (const key of keys) {
       const id = this.id(key);
@@ -70,6 +87,20 @@ export class LoginLimiter {
     this.prune(now);
   }
 
+  /** Снимает попытку, учтённую заранее, если она оказалась удачной. */
+  undoFailure(keys: LimiterKey[], now = Date.now()): void {
+    for (const key of keys) {
+      const entry = this.current(key, now);
+      if (!entry) continue;
+      entry.failures--;
+      if (entry.failures <= 0) {
+        this.entries.delete(this.id(key));
+      } else if (entry.failures <= this.options.freeAttempts[key.kind]) {
+        entry.blockedUntil = 0;
+      }
+    }
+  }
+
   reset(keys: LimiterKey[]): void {
     for (const key of keys) this.entries.delete(this.id(key));
   }
@@ -80,7 +111,7 @@ export class LoginLimiter {
   }
 
   private id(key: LimiterKey): string {
-    return `${key.kind}:${key.kind === 'login' ? key.value.toLowerCase() : key.value}`;
+    return `${key.kind}:${key.kind === 'ip' ? key.value : key.value.toLowerCase()}`;
   }
 
   private current(key: LimiterKey, now: number): Entry | undefined {
@@ -97,10 +128,19 @@ export class LoginLimiter {
     return entry.blockedUntil <= now && now - entry.lastFailureAt >= this.options.forgetAfterMs;
   }
 
+  /**
+   * Сверх предела сначала забываются устаревшие и незаблокированные записи, и только потом –
+   * действующие паузы: иначе перебором случайных логинов можно было бы стереть чужую паузу.
+   */
   private prune(now: number): void {
     for (const [id, entry] of this.entries) {
-      if (this.entries.size <= this.options.maxEntries && !this.expired(entry, now)) break;
-      this.entries.delete(id);
+      if (this.expired(entry, now)) this.entries.delete(id);
+    }
+    for (const evictBlocked of [false, true]) {
+      for (const [id, entry] of this.entries) {
+        if (this.entries.size <= this.options.maxEntries) return;
+        if (evictBlocked || entry.blockedUntil <= now) this.entries.delete(id);
+      }
     }
   }
 }

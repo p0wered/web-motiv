@@ -17,7 +17,7 @@ import {
   requireAuth,
   setSessionCookie,
 } from '../auth/access.ts';
-import type { LimiterKey, LoginLimiter } from '../auth/login-limiter.ts';
+import { type LimiterKey, type LoginLimiter, pairKey } from '../auth/login-limiter.ts';
 import type { PasswordHasher } from '../auth/passwords.ts';
 import type { AuthContext, SessionStore } from '../auth/session-store.ts';
 import type { AppDb } from '../db/db.ts';
@@ -67,19 +67,23 @@ export function registerAuthRoutes(api: FastifyInstance, deps: AuthRouteDeps): v
 
   api.post('/auth/login', { config: { access: 'public' } }, async (request, reply) => {
     const body = parseInput(loginRequestSchema, request.body);
-    const keys: LimiterKey[] = [
-      { kind: 'ip', value: request.ip },
-      { kind: 'login', value: body.login },
-    ];
-    const retryAfter = loginLimiter.retryAfterSeconds(keys);
+    const ipKey: LimiterKey = { kind: 'ip', value: request.ip };
+    const pair = pairKey(body.login, request.ip);
+    const loginKey: LimiterKey = { kind: 'login', value: body.login };
+    const keys = [ipKey, pair, loginKey];
+    // Общая пауза логина держит только тех, кто с этого адреса уже ошибался (login-limiter.ts).
+    const gate = loginLimiter.failures(pair) > 0 ? keys : [ipKey, pair];
+    const retryAfter = loginLimiter.retryAfterSeconds(gate);
     if (retryAfter > 0) return tooManyAttempts(reply, retryAfter, 'входа');
+    // Попытка учитывается до медленной проверки пароля – иначе параллельные запросы все прошли
+    // бы проверку лимита раньше, чем записалась первая ошибка.
+    loginLimiter.recordFailure(keys);
 
     const user = findUserByLogin(db, body.login);
     const valid = user
       ? await hasher.verify(body.password, user.passwordHash)
       : await hasher.verifyDummy(body.password);
     if (!user || !valid) {
-      loginLimiter.recordFailure(keys);
       recordEvent(db, {
         actorId: user?.id ?? null,
         action: 'auth.login_failed',
@@ -91,6 +95,9 @@ export function registerAuthRoutes(api: FastifyInstance, deps: AuthRouteDeps): v
       });
       throw new HttpError(422, INVALID_CREDENTIALS, { fields: { password: INVALID_CREDENTIALS } });
     }
+    // Пароль верный: заранее учтённая попытка снимается.
+    loginLimiter.undoFailure([ipKey]);
+    loginLimiter.reset([pair, loginKey]);
     if (!user.isActive) {
       recordEvent(db, {
         actorId: user.id,
@@ -103,7 +110,6 @@ export function registerAuthRoutes(api: FastifyInstance, deps: AuthRouteDeps): v
       throw new HttpError(403, 'Учётная запись заблокирована. Обратитесь к администратору.');
     }
 
-    loginLimiter.reset(keys);
     if (hasher.needsRehash(user.passwordHash)) {
       const passwordHash = await hasher.hash(body.password);
       db.update(users).set({ passwordHash }).where(eq(users.id, user.id)).run();
@@ -167,8 +173,9 @@ export function registerAuthRoutes(api: FastifyInstance, deps: AuthRouteDeps): v
         const retryAfter = passwordLimiter.retryAfterSeconds(keys);
         if (retryAfter > 0) return tooManyAttempts(reply, retryAfter, 'ввода пароля');
         if (!body.current) throw fieldError('current', 'Введите текущий пароль');
+        // Как и при входе: попытка учитывается до медленной проверки.
+        passwordLimiter.recordFailure(keys);
         if (!(await hasher.verify(body.current, user.passwordHash))) {
-          passwordLimiter.recordFailure(keys);
           throw fieldError('current', 'Неверный пароль');
         }
         passwordLimiter.reset(keys);

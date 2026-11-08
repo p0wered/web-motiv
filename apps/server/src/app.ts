@@ -40,6 +40,8 @@ export interface AppDeps {
   logger?: FastifyBaseLogger;
   loginLimiter?: LoginLimiter;
   passwordLimiter?: LoginLimiter;
+  /** Свободное место на диске данных; в тестах – подмена. */
+  freeDiskBytes?: (dir: string) => Promise<number>;
 }
 
 /** Секреты не попадают в логи, даже если уровень логов поднимут до debug. */
@@ -67,8 +69,10 @@ export async function buildApp(config: AppConfig, deps: AppDeps): Promise<Fastif
   // Наружу – без внутренних подробностей: текст ошибки сервера уходит только в лог.
   app.setErrorHandler<FastifyError | HttpError>((error, request, reply) => {
     const status = error.statusCode ?? 500;
-    if (status >= 500) {
-      request.log.error(error);
+    if (status >= 500) request.log.error(error);
+    // Свои ошибки (HttpError) говорят пользователю, что случилось, – даже серверные вроде
+    // «заканчивается место»; чужие 5xx – без подробностей.
+    if (status >= 500 && !(error instanceof HttpError)) {
       return reply.code(status).send({ error: 'Внутренняя ошибка сервера.' });
     }
     if (error instanceof HttpError) {
@@ -107,7 +111,9 @@ export async function buildApp(config: AppConfig, deps: AppDeps): Promise<Fastif
       registerStatusesRoutes(api, new StatusesService(deps.db));
       registerCurrenciesRoutes(api, new CurrenciesService(deps.db));
       const orders = new OrdersService(deps.db);
-      const files = new FilesService(deps.db, dataPaths(config.dataDir), orders);
+      const files = new FilesService(deps.db, dataPaths(config.dataDir), orders, {
+        freeBytes: deps.freeDiskBytes,
+      });
       registerOrdersRoutes(api, orders, files, new FinanceService(deps.db, orders, files));
       registerEventsRoutes(api, deps.db);
     },

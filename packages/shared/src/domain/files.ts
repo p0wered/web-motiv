@@ -3,6 +3,8 @@
 
 export const FILE_SIZE_LIMIT = 25 * 1024 * 1024;
 export const FILES_PER_FIELD_LIMIT = 20;
+/** Версий одного документа: старые хранятся, пока документ не удалят. */
+export const VERSIONS_PER_DOCUMENT_LIMIT = 50;
 
 export interface AllowedFileType {
   mime: string;

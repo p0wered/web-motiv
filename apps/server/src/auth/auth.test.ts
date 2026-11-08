@@ -79,6 +79,39 @@ describe('вход', () => {
     expect((await login(t, 'ivanov', STRONG_PASSWORD, '10.0.0.10')).statusCode).toBe(200);
   });
 
+  it('параллельные запросы не обходят лимит попыток', async () => {
+    const t = await createTestApp();
+    await addUser(t, { login: 'ivanov' });
+    const burst = await Promise.all(
+      Array.from({ length: 40 }, (_, i) =>
+        login(t, 'ivanov', i === 30 ? STRONG_PASSWORD : `неверный пароль ${i}`),
+      ),
+    );
+    const checked = burst.filter((response) => response.statusCode !== 429);
+    // Пять бесплатных попыток пары «логин + IP» и шестая, после которой начинается пауза.
+    expect(checked.length).toBeLessThanOrEqual(6);
+    expect(burst[30]?.statusCode).toBe(429);
+  });
+
+  it('чужие ошибки не мешают сотруднику войти со своего адреса', async () => {
+    const t = await createTestApp();
+    await addUser(t, { login: 'ivanov' });
+    for (let i = 0; i < 12; i++) await login(t, 'ivanov', `неверный пароль ${i}`, '203.0.113.9');
+    expect((await login(t, 'ivanov', STRONG_PASSWORD, '203.0.113.9')).statusCode).toBe(429);
+    expect((await login(t, 'ivanov', STRONG_PASSWORD, '198.51.100.7')).statusCode).toBe(200);
+  });
+
+  it('свой успешный вход не обнуляет лимит IP для перебора чужих логинов', async () => {
+    const t = await createTestApp();
+    await addUser(t, { login: 'ivanov' });
+    const ip = '10.0.0.9';
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 8; i++) await login(t, `user${round}-${i}`, 'неверный пароль', ip);
+      await login(t, 'ivanov', STRONG_PASSWORD, ip);
+    }
+    expect((await login(t, 'someone', 'неверный пароль', ip)).statusCode).toBe(429);
+  });
+
   it('заблокированный сотрудник не входит', async () => {
     const t = await createTestApp();
     await addUser(t, { login: 'ivanov', isActive: false });

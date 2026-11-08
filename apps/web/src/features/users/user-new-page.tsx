@@ -37,7 +37,7 @@ export function UserNewPage() {
       width="narrow"
       back={{ to: '/users', label: 'Сотрудники' }}
     >
-      <form onSubmit={submit} noValidate className="flex flex-col gap-8">
+      <form onSubmit={submit} noValidate className="flex flex-1 flex-col gap-8">
         <Section title="Учётная запись">
           <div className="flex flex-col gap-4">
             <Field label="ФИО" error={errors.fullName}>
@@ -72,22 +72,21 @@ export function UserNewPage() {
         <Section
           title="Роли"
           description="Роль задаёт права и то, какие этапы заказов сотрудник заполняет"
-          bar={
-            <SaveBar
-              open
-              error={barError ?? errors.roleIds}
-              submitLabel="Создать сотрудника"
-              message="Пароль сгенерируется сам – вы увидите его после создания"
-              icon={UserPlus}
-              onReset={() => navigate('/users')}
-            />
-          }
         >
           <RoleChecklist
             value={form.roleIds}
             onChange={(roleIds) => setForm({ ...form, roleIds })}
           />
         </Section>
+        <SaveBar
+          open
+          pinned
+          error={barError ?? errors.roleIds}
+          submitLabel="Создать сотрудника"
+          message="Пароль сгенерируется сам – вы увидите его после создания"
+          icon={UserPlus}
+          onReset={() => navigate('/users')}
+        />
       </form>
 
       <TemporaryPasswordDialog

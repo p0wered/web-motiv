@@ -106,7 +106,7 @@ export function StageNewPage() {
 
   return (
     <Page title="Новый этап" width="narrow" back={BACK}>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-8">
+      <form onSubmit={submit} noValidate className="flex flex-1 flex-col gap-8">
         <Section title="Этап">
           <InfoFields value={info} onChange={setInfo} errors={errors} autoFocus />
         </Section>
@@ -120,30 +120,26 @@ export function StageNewPage() {
             error={errors.defaultStatusId}
           />
         </Section>
-        <Section
-          title="Поля"
-          description={FIELDS_DESCRIPTION}
-          bar={
-            <SaveBar
-              open
-              error={
-                submitted && problems.size > 0
-                  ? 'Проверьте выделенные поля.'
-                  : (barError(create.error) ?? errors.fields)
-              }
-              submitLabel="Создать этап"
-              message="Этап появится в библиотеке – его можно будет добавить в схемы"
-              icon={Plus}
-              onReset={() => navigate('/stages')}
-            />
-          }
-        >
+        <Section title="Поля" description={FIELDS_DESCRIPTION}>
           <FieldBuilder
             fields={fields}
             onChange={setFields}
             errors={submitted ? problems : new Map()}
           />
         </Section>
+        <SaveBar
+          open
+          pinned
+          error={
+            submitted && problems.size > 0
+              ? 'Проверьте выделенные поля.'
+              : (barError(create.error) ?? errors.fields)
+          }
+          submitLabel="Создать этап"
+          message="Этап появится в библиотеке – его можно будет добавить в схемы"
+          icon={Plus}
+          onReset={() => navigate('/stages')}
+        />
       </form>
     </Page>
   );

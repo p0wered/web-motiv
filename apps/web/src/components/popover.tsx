@@ -16,6 +16,8 @@ const EDGE = 8;
  * Скрытая панель тоже занимает место: если она шире поля и вылезает за правый край, у области
  * контента появляется горизонтальная прокрутка. Поэтому такая панель прижимается к правому краю
  * поля – пересчёт при изменении ширины панели (пункты приходят с сервера) и области.
+ * По высоте закрытая панель свёрнута (popoverSurface) – иначе под последним полем страницы
+ * оставалось бы пустое место для прокрутки.
  */
 export function usePopover(
   anchorRef: RefObject<HTMLElement | null>,
@@ -46,7 +48,8 @@ export function usePopover(
 
   const show = () => {
     const anchor = anchorRef.current?.getBoundingClientRect();
-    const height = panelRef.current?.offsetHeight ?? 0;
+    // scrollHeight – закрытая панель свёрнута по высоте (см. popoverSurface), offsetHeight у неё 0.
+    const height = panelRef.current?.scrollHeight ?? 0;
     if (anchor) {
       const below = window.innerHeight - anchor.bottom;
       setPlacement(below < height + 16 && anchor.top > below ? 'top' : 'bottom');
@@ -73,9 +76,11 @@ export function popoverSurface(open: boolean): string {
     'duration-150 ease-out motion-reduce:transition-none',
     // Видимой панель становится сразу (в первом кадре перехода она ещё hidden, и в неё
     // нельзя перевести фокус), а скрывается – после того, как погаснет.
+    // Закрытая сворачивается по высоте, когда погаснет (max-height – шагом в конце), чтобы не
+    // растягивать прокрутку страницы; раскрывается сразу.
     open
-      ? 'visible scale-100 opacity-100 transition-[opacity,scale]'
-      : 'invisible scale-[0.97] opacity-0 transition-[opacity,scale,visibility]',
+      ? 'visible max-h-screen scale-100 opacity-100 transition-[opacity,scale]'
+      : 'invisible max-h-0 scale-[0.97] overflow-hidden opacity-0 [transition:opacity_150ms_ease-out,scale_150ms_ease-out,visibility_150ms,max-height_0s_150ms]',
   );
 }
 

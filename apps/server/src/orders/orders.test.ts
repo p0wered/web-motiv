@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+import { VERSIONS_PER_DOCUMENT_LIMIT } from '@webmotiv/shared';
 import { describe, expect, it } from 'vitest';
 import { contentDisposition } from '../api/orders-routes.ts';
 import { createOrder, multipart, PDF, setupOffice, startOrder } from '../test-support/orders.ts';
@@ -89,6 +92,25 @@ async function upload(
     payload: body.payload,
   });
 }
+
+/** Новая версия документа. */
+async function uploadVersion(
+  t: TestApp,
+  headers: Headers,
+  fileId: string | undefined,
+  name: string,
+) {
+  const body = multipart(name, PDF);
+  return t.app.inject({
+    method: 'POST',
+    url: `/api/files/${fileId}/versions`,
+    headers: { ...headers, ...body.headers },
+    payload: body.payload,
+  });
+}
+
+/** Файлы документов на диске. */
+const diskFiles = (t: TestApp) => readdirSync(path.join(t.dataDir, 'files'));
 
 /** Заказ на этапе «Счёт»: приём заполнен менеджером. */
 async function atInvoice(office: Office, input: { number?: string } = {}) {
@@ -600,6 +622,17 @@ describe('списки и видимость', () => {
     expect(await search('%')).toEqual([]);
   });
 
+  it('IP в истории заказа – только с правом на журнал', async () => {
+    const office = await setupOffice();
+    const { t, as } = office;
+    const order = await newOrder(office);
+    const history = async (headers: Headers) =>
+      (await getOrder(t, headers, order.id)).json().history as { ip: string | null }[];
+    // zakup назначен этапу лично и прав не имеет; admin – с правом на журнал.
+    expect((await history(as.zakup)).every((event) => event.ip === null)).toBe(true);
+    expect((await history(as.admin)).some((event) => event.ip !== null)).toBe(true);
+  });
+
   it('ответственного меняет только сотрудник с правом', async () => {
     const office = await setupOffice();
     const { t, as } = office;
@@ -730,6 +763,64 @@ describe('файлы заказа', () => {
     });
     expect(sub(removed.json()).files).toEqual([]);
   });
+  it('версий документа – не больше 50', async () => {
+    const office = await setupOffice();
+    const { t, as, fields, stageIds } = office;
+    const order = await atInvoice(office);
+    const uploaded = (
+      await upload(t, as.buh, sub(order), stageIds.schet, fields.invoiceFile.id, 'a.pdf', PDF)
+    ).json();
+    const fileId = sub(uploaded).files[0]?.id;
+    for (let i = 2; i <= VERSIONS_PER_DOCUMENT_LIMIT; i++) {
+      expect((await uploadVersion(t, as.buh, fileId, `v${i}.pdf`)).statusCode).toBe(201);
+    }
+    const over = await uploadVersion(t, as.buh, fileId, 'over.pdf');
+    expect(over.statusCode).toBe(409);
+    expect(diskFiles(t)).toHaveLength(VERSIONS_PER_DOCUMENT_LIMIT);
+  });
+
+  it('параллельные загрузки не превышают лимиты и не оставляют файлов без записи', async () => {
+    const office = await setupOffice();
+    const { t, as, fields, stageIds } = office;
+    const order = await atInvoice(office);
+    const both = await Promise.all(
+      ['a.pdf', 'b.pdf'].map((name) =>
+        upload(t, as.buh, sub(order), stageIds.schet, fields.invoiceFile.id, name, PDF),
+      ),
+    );
+    expect(both.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+    const created = both.find((response) => response.statusCode === 201)?.json();
+    const fileId = sub(created).files[0]?.id;
+
+    const versions = await Promise.all(
+      [0, 1, 2, 3].map((i) => uploadVersion(t, as.buh, fileId, `p${i}.pdf`)),
+    );
+    expect(versions.every((response) => response.statusCode === 201)).toBe(true);
+    const rows = t.db.$client.prepare('SELECT id, version FROM files ORDER BY version').all() as {
+      id: string;
+      version: number;
+    }[];
+    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
+    expect(diskFiles(t).sort()).toEqual(rows.map((row) => row.id).sort());
+  });
+
+  it('не принимает файл, когда на диске кончается место', async () => {
+    const office = await setupOffice({ freeDiskBytes: async () => 0 });
+    const { t, as, fields, stageIds } = office;
+    const order = await atInvoice(office);
+    const response = await upload(
+      t,
+      as.buh,
+      sub(order),
+      stageIds.schet,
+      fields.invoiceFile.id,
+      'a.pdf',
+      PDF,
+    );
+    expect(response.statusCode).toBe(507);
+    expect(response.json().error).toMatch(/место/);
+    expect(diskFiles(t)).toEqual([]);
+  });
 });
 
 describe('Content-Disposition', () => {
@@ -738,5 +829,27 @@ describe('Content-Disposition', () => {
       'attachment; filename="____ __1_ (_____)\'s*.pdf"; ' +
         "filename*=UTF-8''%D0%A1%D1%87%D1%91%D1%82%20%22%E2%84%961%22%20%28%D0%BA%D0%BE%D0%BF%D0%B8%D1%8F%29%27s%2A.pdf",
     );
+  });
+});
+
+describe('список заказов при большом объёме', () => {
+  it('работает, когда видимых заказов больше предела параметров SQLite', async () => {
+    const office = await setupOffice();
+    const { t, as } = office;
+    const base = await newOrder(office, { number: 'BASE1' });
+    // 32 767 заказов – на один больше, чем SQLite принимает параметров в одном запросе.
+    t.db.$client
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 32766)
+         INSERT INTO orders (number, customer, comment, search_text, template_id, responsible_id,
+           state, version, created_by, created_at, updated_at)
+         SELECT 'C' || i, o.customer, o.comment, o.search_text, o.template_id, o.responsible_id,
+           'active', 0, o.created_by, o.created_at, o.updated_at
+         FROM n, (SELECT * FROM orders WHERE id = ?) o`,
+      )
+      .run(base.id);
+    const response = await t.app.inject({ url: '/api/orders?view=all&limit=1', headers: as.admin });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().total).toBe(32767);
   });
 });

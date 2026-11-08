@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { buildApp } from '../app.ts';
+import { type AppDeps, buildApp } from '../app.ts';
 import { DEFAULT_LIMITER_OPTIONS, LoginLimiter } from '../auth/login-limiter.ts';
 import { PasswordHasher } from '../auth/passwords.ts';
 import type { AppConfig } from '../config.ts';
@@ -25,9 +25,14 @@ export interface TestApp {
   db: AppDb;
   hasher: PasswordHasher;
   loginLimiter: LoginLimiter;
+  /** Каталог данных приложения (files/, tmp/). */
+  dataDir: string;
 }
 
-export async function createTestApp(config: Partial<AppConfig> = {}): Promise<TestApp> {
+export async function createTestApp(
+  config: Partial<AppConfig> = {},
+  deps: Pick<AppDeps, 'freeDiskBytes'> = {},
+): Promise<TestApp> {
   const db = openDb(':memory:');
   // Свой каталог данных на каждое приложение – для загружаемых файлов.
   const dataDir = mkdtempSync(path.join(tmpdir(), 'webmotiv-test-'));
@@ -38,8 +43,13 @@ export async function createTestApp(config: Partial<AppConfig> = {}): Promise<Te
   ensureDefaultCurrency(db);
   const hasher = testHasher();
   const loginLimiter = new LoginLimiter(DEFAULT_LIMITER_OPTIONS);
-  const app = await buildApp(testConfig({ dataDir, ...config }), { db, hasher, loginLimiter });
-  return { app, db, hasher, loginLimiter };
+  const app = await buildApp(testConfig({ dataDir, ...config }), {
+    db,
+    hasher,
+    loginLimiter,
+    ...deps,
+  });
+  return { app, db, hasher, loginLimiter, dataDir };
 }
 
 export interface TestUserInput {

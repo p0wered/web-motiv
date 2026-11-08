@@ -13,12 +13,16 @@ interface SaveBarProps {
   onReset: () => void;
   /** Текст слева, пока нет ошибки. */
   message?: string;
+  /** Строка всей формы (страницы создания): прижата к низу экрана, пока форма прокручивается. */
+  pinned?: boolean;
 }
 
 /**
  * Строка несохранённых изменений под блоком раздела: раскрывается, пока поля отличаются
  * от сохранённого. Кнопки внутри неё – поэтому их радиус не спорит с радиусом блоков.
  * Стоит внутри формы: «Сохранить» – её кнопка отправки.
+ * На страницах создания строка одна на всю форму – после разделов, а не в `bar`
+ * последнего, и закреплена у низа экрана (`pinned`).
  */
 export function SaveBar({
   open,
@@ -27,6 +31,7 @@ export function SaveBar({
   icon,
   onReset,
   message = 'Есть несохранённые изменения',
+  pinned = false,
 }: SaveBarProps) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -40,9 +45,21 @@ export function SaveBar({
 
   return (
     // -mt-2 гасит отступ раздела между блоком и свёрнутой строкой; pt-2 возвращает его раскрытой.
-    <Reveal ref={ref} open={open} className="-mt-2">
+    // Закреплённая: mt-auto опускает её к низу экрана и при короткой форме, -mb-8 вместе с
+    // pb-12 страницы оставляет под ней те же 16px, что и bottom-4 при прокрутке.
+    <Reveal
+      ref={ref}
+      open={open}
+      className={pinned ? 'sticky bottom-4 z-10 mt-auto -mb-8' : '-mt-2'}
+    >
       <div className="pt-2">
-        <div className={cx(CARD, 'flex flex-wrap items-center justify-end gap-2 p-3 pl-4')}>
+        <div
+          className={cx(
+            CARD,
+            'flex flex-wrap items-center border border-sunken justify-end gap-2 p-3 pl-4',
+            pinned && 'shadow-popover',
+          )}
+        >
           <p
             role={error ? 'alert' : 'status'}
             className={cx(

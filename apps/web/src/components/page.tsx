@@ -35,10 +35,11 @@ export function Page({
 
   // relative – точка отсчёта для кнопки «назад» у левого края области контента.
   return (
-    <div className="relative">
+    // min-h-full и flex-1 – страница не ниже экрана: строка формы с mt-auto встаёт к его низу.
+    <div className="relative flex min-h-full flex-col">
       <div
         className={cx(
-          'flex w-full flex-col gap-6 px-6 pt-6 pb-12',
+          'flex w-full flex-1 flex-col gap-6 px-6 pt-6 pb-12',
           width === 'narrow' ? 'mx-auto max-w-[680px]' : 'max-w-[1400px]',
         )}
       >
