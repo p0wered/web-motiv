@@ -23,14 +23,13 @@ export function FieldInput({ field, value, onChange, error, users }: FieldInputP
 
   if (field.type === 'checkbox') {
     return (
-      <div className="-mx-2.5">
-        <Checkbox
-          checked={value === true}
-          onChange={onChange}
-          label={labelOf(field)}
-          description={error ? <span className="text-danger">{error}</span> : hint}
-        />
-      </div>
+      <Checkbox
+        field
+        checked={value === true}
+        onChange={onChange}
+        label={labelOf(field)}
+        description={error ? <span className="text-danger">{error}</span> : hint}
+      />
     );
   }
 

@@ -9,6 +9,11 @@ interface CheckboxProps {
   /** Пояснение под подписью – мелким серым. */
   description?: ReactNode;
   disabled?: boolean;
+  /**
+   * Флажок полем формы, среди полей ввода: та же плашка (bg-sunken, h-12, px-3), а не строка
+   * списка – иначе он вровень либо с краями полей, либо с текстом в них, но не с тем и другим.
+   */
+  field?: boolean;
 }
 
 /**
@@ -22,14 +27,28 @@ export const CHECKLIST =
  * Флажок строкой списка: вся строка кликабельна, сам input – для клавиатуры и чтения с экрана.
  * Строка `relative`: скрытый input стоит внутри неё, и фокус на нём не прокручивает страницу.
  */
-export function Checkbox({ checked, onChange, label, description, disabled }: CheckboxProps) {
+export function Checkbox({
+  checked,
+  onChange,
+  label,
+  description,
+  disabled,
+  field = false,
+}: CheckboxProps) {
   const id = useId();
   return (
     <label
       htmlFor={id}
       className={cx(
-        'relative flex items-start gap-3 rounded-lg px-2.5 py-2 transition-colors duration-100',
-        disabled ? 'opacity-60' : 'cursor-pointer hover:bg-row-hover',
+        'relative flex items-start gap-3 rounded-lg transition-colors duration-100',
+        // У плашки фон при наведении не виден (row-hover ≈ sunken) – вместо него рамка.
+        field
+          ? // 13 + 20 (строка) + 13 + рамка 2 = 48px, как h-12 у полей ввода; с пояснением растёт вниз.
+            'border border-transparent bg-sunken px-3 py-[13px]'
+          : 'px-2.5 py-2',
+        disabled
+          ? 'opacity-60'
+          : cx('cursor-pointer', field ? 'hover:border-line-strong' : 'hover:bg-row-hover'),
       )}
     >
       <input

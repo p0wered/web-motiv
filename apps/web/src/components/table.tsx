@@ -10,6 +10,18 @@ export interface Column<T> {
   cell: (row: T) => ReactNode;
 }
 
+/**
+ * Сумма минимальных ширин колонок grid-template-columns (`140px`, `minmax(150px, 1fr)`).
+ * Таблица не должна быть уже неё: иначе ячейки вылезают за шапку и подсветку строки.
+ */
+export function gridMinWidth(template: string): number {
+  let sum = 0;
+  for (const match of template.matchAll(/minmax\((\d+)px|(?:^|\s)(\d+)px/g)) {
+    sum += Number(match[1] ?? match[2]);
+  }
+  return sum;
+}
+
 interface TableProps<T> {
   label: string;
   columns: Column<T>[];
@@ -25,6 +37,7 @@ interface TableProps<T> {
  */
 export function Table<T>({ label, columns, rows, rowKey, rowHref }: TableProps<T>) {
   const grid = { gridTemplateColumns: columns.map((column) => column.width).join(' ') };
+  const minWidth = gridMinWidth(grid.gridTemplateColumns);
   const rowClass = (index: number) =>
     cx(
       'relative grid min-h-13 items-center rounded-lg text-sm text-fg transition-colors duration-100',
@@ -35,7 +48,7 @@ export function Table<T>({ label, columns, rows, rowKey, rowHref }: TableProps<T
 
   return (
     <div className={cx(CARD, 'overflow-x-auto p-2')}>
-      <div role="table" aria-label={label} className="min-w-[640px]">
+      <div role="table" aria-label={label} style={{ minWidth }}>
         <div role="rowgroup" className="mb-1">
           <div role="row" className="grid h-8 items-center rounded-lg bg-sunken" style={grid}>
             {columns.map((column) => (

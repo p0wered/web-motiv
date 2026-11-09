@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Badge } from '../../components/badge.tsx';
+import { gridMinWidth } from '../../components/table.tsx';
 import { CARD, cx } from '../../components/ui.tsx';
 import { formatDateTime, shortName } from '../../lib/format.ts';
 import { executorsLabel } from '../stages/executor-picker.tsx';
@@ -101,7 +102,11 @@ const ROW =
 export function OrdersTable({ items, flat, label, sort, onSort }: OrdersTableProps) {
   return (
     <div className={cx(CARD, 'overflow-x-auto p-2')}>
-      <div role="table" aria-label={label} className="min-w-[860px]">
+      <div
+        role="table"
+        aria-label={label}
+        style={{ minWidth: gridMinWidth(GRID.gridTemplateColumns) }}
+      >
         <div role="rowgroup" className="mb-1">
           <div role="row" className="grid h-8 items-center rounded-lg bg-sunken" style={GRID}>
             {COLUMNS.map((column) => (
