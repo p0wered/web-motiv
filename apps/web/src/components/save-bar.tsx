@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from './button.tsx';
 import { Reveal } from './reveal.tsx';
 import { CARD, cx } from './ui.tsx';
@@ -43,6 +43,25 @@ export function SaveBar({
     bar.closest<HTMLElement>('section')?.focus({ preventScroll: true });
   }, [open]);
 
+  // Тень у закреплённой – только пока под ней прокручивается форма: дочитали до конца –
+  // строка встала на своё место после разделов, и тень плавно гаснет.
+  const [floating, setFloating] = useState(false);
+  useLayoutEffect(() => {
+    const area = pinned ? ref.current?.closest('main') : null;
+    if (!area) return;
+    const measure = () => setFloating(area.scrollHeight - area.scrollTop - area.clientHeight > 1);
+    measure();
+    area.addEventListener('scroll', measure, { passive: true });
+    // Высота формы меняется (добавили поле, раскрылась ошибка) – пересчёт и без прокрутки.
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    if (area.firstElementChild) observer.observe(area.firstElementChild);
+    return () => {
+      area.removeEventListener('scroll', measure);
+      observer.disconnect();
+    };
+  }, [pinned]);
+
   return (
     // -mt-2 гасит отступ раздела между блоком и свёрнутой строкой; pt-2 возвращает его раскрытой.
     // Закреплённая: mt-auto опускает её к низу экрана и при короткой форме, -mb-8 вместе с
@@ -57,7 +76,8 @@ export function SaveBar({
           className={cx(
             CARD,
             'flex flex-wrap items-center border border-sunken justify-end gap-2 p-3 pl-4',
-            pinned && 'shadow-popover',
+            pinned && 'transition-shadow duration-200',
+            pinned && floating && 'shadow-popover',
           )}
         >
           <p

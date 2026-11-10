@@ -1,4 +1,4 @@
-import { forwardRef, type InputHTMLAttributes, type Ref, useId, useRef, useState } from 'react';
+import { forwardRef, type InputHTMLAttributes, useId, useState } from 'react';
 import { TextInput } from './input.tsx';
 import { cx } from './ui.tsx';
 
@@ -7,17 +7,11 @@ const EYE_OUTLINE =
   'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0';
 const SLASH = 'm2 2 20 20';
 
-const BLINK: Keyframe[] = [
-  { transform: 'scaleY(1)' },
-  { transform: 'scaleY(0.1)', offset: 0.4 },
-  { transform: 'scaleY(1)' },
-];
-
 /**
  * Глаз, который перечёркивается: черта прорисовывается по диагонали и маской
  * вырезает под собой зазор в контуре. Анимация – в `.eye-slash` (index.css).
  */
-function EyeIcon({ slashed, eyeRef }: { slashed: boolean; eyeRef: Ref<SVGGElement> }) {
+function EyeIcon({ slashed }: { slashed: boolean }) {
   // В id от useId бывают символы, которые ломают url(#…).
   const maskId = `eye-mask-${useId().replace(/[^\w-]/g, '')}`;
   return (
@@ -38,10 +32,8 @@ function EyeIcon({ slashed, eyeRef }: { slashed: boolean; eyeRef: Ref<SVGGElemen
         <path d={SLASH} pathLength={1} stroke="black" strokeWidth={4.75} className="eye-slash" />
       </mask>
       <g mask={`url(#${maskId})`}>
-        <g ref={eyeRef} style={{ transformOrigin: '12px 12px' }}>
-          <path d={EYE_OUTLINE} />
-          <circle cx="12" cy="12" r="3" />
-        </g>
+        <path d={EYE_OUTLINE} />
+        <circle cx="12" cy="12" r="3" />
       </g>
       <path d={SLASH} pathLength={1} className="eye-slash" />
     </svg>
@@ -57,16 +49,7 @@ export const PasswordInput = forwardRef<
   Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>
 >(function PasswordInput({ className, ...props }, ref) {
   const [visible, setVisible] = useState(false);
-  const eyeRef = useRef<SVGGElement>(null);
   const label = visible ? 'Скрыть пароль' : 'Показать пароль';
-
-  const toggle = () => {
-    setVisible((v) => !v);
-    // Моргание – разовая реакция на нажатие, а не состояние, поэтому через Web Animations.
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      eyeRef.current?.animate(BLINK, { duration: 150, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' });
-    }
-  };
 
   return (
     <>
@@ -78,7 +61,7 @@ export const PasswordInput = forwardRef<
       />
       <button
         type="button"
-        onClick={toggle}
+        onClick={() => setVisible((v) => !v)}
         // Фокус остаётся в поле: можно переключить и продолжать печатать.
         onMouseDown={(event) => event.preventDefault()}
         aria-label={label}
@@ -90,7 +73,7 @@ export const PasswordInput = forwardRef<
           'focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none'
         }
       >
-        <EyeIcon slashed={visible} eyeRef={eyeRef} />
+        <EyeIcon slashed={visible} />
       </button>
     </>
   );

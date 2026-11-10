@@ -35,7 +35,7 @@
   --danger-soft: #fef3f2;
   --success: #09980b;
   --success-soft: #09980b1a;
-  --shadow-popover: 0 4px 24px rgb(0 0 0 / 0.08);
+  --shadow-popover: 0 4px 24px rgb(0 0 0 / 0.12);
   --shadow-card: 0 1px 12px rgb(24 24 27 / 0.05), 0 1px 3px -1px rgb(24 24 27 / 0.04);
 }
 
@@ -63,7 +63,7 @@
   --danger-soft: #2a1614;
   --success: #3fae40;
   --success-soft: #3f93401a;
-  --shadow-popover: 0 4px 32px rgb(0 0 0 / 0.3);
+  --shadow-popover: 0 4px 32px rgb(0 0 0 / 0.35);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
@@ -276,15 +276,16 @@
   stroke-dashoffset: 1;
   opacity: 0;
   transition:
-    stroke-dashoffset 300ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 0s linear 300ms;
+    stroke-dashoffset 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 0s linear 200ms;
 }
 
 [data-slashed='true'] .eye-slash {
   stroke-dashoffset: 0;
   opacity: 1;
+  /* Прорисовка – ease-out: черта сразу трогается с места, без задержки на нажатие. */
   transition:
-    stroke-dashoffset 300ms cubic-bezier(0.65, 0, 0.35, 1) 60ms,
+    stroke-dashoffset 250ms cubic-bezier(0.23, 1, 0.32, 1),
     opacity 0s;
 }
 

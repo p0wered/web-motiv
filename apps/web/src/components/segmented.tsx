@@ -15,6 +15,11 @@ interface SegmentedProps<T extends string> {
   onChange: (value: T) => void;
   /** text – без дорожки и подложки: выбранный пункт акцентным цветом, высотой в строку. */
   variant?: 'pill' | 'text';
+  /**
+   * Переключатель в карточке или диалоге: их фон – surface, как у дорожки, и она сливается.
+   * Тогда дорожка – sunken, а подложка выбранного – светлее неё.
+   */
+  onCard?: boolean;
 }
 
 interface Thumb {
@@ -29,6 +34,7 @@ export function Segmented<T extends string>({
   segments,
   onChange,
   variant = 'pill',
+  onCard = false,
 }: SegmentedProps<T>) {
   const pill = variant === 'pill';
   const buttons = useRef(new Map<T, HTMLButtonElement>());
@@ -68,7 +74,13 @@ export function Segmented<T extends string>({
       aria-label={label}
       className={cx(
         'relative flex shrink-0',
-        pill ? 'h-9 items-stretch rounded-xl bg-surface p-0.75' : 'items-center gap-3',
+        pill
+          ? cx(
+              'h-9 items-stretch rounded-xl p-0.75',
+              // self-start – в колонке формы дорожка по ширине пунктов, а не растянута.
+              onCard ? 'self-start bg-sunken' : 'bg-surface',
+            )
+          : 'items-center gap-3',
       )}
     >
       {pill && thumb && (
@@ -77,7 +89,8 @@ export function Segmented<T extends string>({
           style={{ width: thumb.width, transform: `translateX(${thumb.left}px)` }}
           className={cx(
             // Скругление – радиус дорожки (12px) минус её отступ (3px): углы идут параллельно.
-            'pointer-events-none absolute inset-y-0.75 left-0 rounded-[9px] bg-sunken dark:bg-line',
+            'pointer-events-none absolute inset-y-0.75 left-0 rounded-[9px] dark:bg-line',
+            onCard ? 'bg-surface' : 'bg-sunken',
             animated &&
               'transition-[transform,width] duration-250 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
           )}

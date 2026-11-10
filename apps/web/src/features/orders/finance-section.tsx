@@ -325,6 +325,7 @@ function EntryDialog({
     >
       <form id="finance-form" onSubmit={submit} noValidate className="flex flex-col gap-4">
         <Segmented
+          onCard
           label="Вид записи"
           value={form.kind}
           onChange={(kind) => setForm({ ...form, kind })}
