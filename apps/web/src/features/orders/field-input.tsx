@@ -1,9 +1,10 @@
 import type { DirectoryUser, StageField } from '@webmotiv/shared';
 import { Checkbox } from '../../components/checkbox.tsx';
-import { FIELD_INPUT, TextInput } from '../../components/input.tsx';
+import { DatePicker } from '../../components/date-picker.tsx';
+import { TextInput } from '../../components/input.tsx';
 import { Select } from '../../components/select.tsx';
 import { TextArea } from '../../components/textarea.tsx';
-import { cx, Field } from '../../components/ui.tsx';
+import { Field } from '../../components/ui.tsx';
 import type { DraftValue } from './field-draft.ts';
 
 interface FieldInputProps {
@@ -61,12 +62,11 @@ export function FieldInput({ field, value, onChange, error, users }: FieldInputP
             );
           case 'date':
             return (
-              <input
+              <DatePicker
                 id={id}
-                type="date"
                 value={text}
-                onChange={(e) => onChange(e.target.value)}
-                className={cx(FIELD_INPUT, 'tabular')}
+                onChange={onChange}
+                clearable={!field.required}
                 {...aria}
               />
             );

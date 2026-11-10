@@ -47,7 +47,7 @@ export function TemporaryPasswordDialog({
         </>
       }
       actions={
-        <Button variant="primary" className="px-5!" onClick={onClose}>
+        <Button variant="primary" onClick={onClose}>
           Готово
         </Button>
       }

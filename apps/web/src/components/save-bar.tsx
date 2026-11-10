@@ -75,8 +75,10 @@ export function SaveBar({
         <div
           className={cx(
             CARD,
-            'flex flex-wrap items-center border border-sunken justify-end gap-2 p-3 pl-4',
-            pinned && 'transition-shadow duration-200',
+            'flex flex-wrap items-center justify-end gap-2 p-3 pl-4',
+            // Рамка и тень – только у строки всей формы: она парит над разделами. Строка
+            // раздела – продолжение его блока, без них.
+            pinned && 'border border-sunken transition-shadow duration-200',
             pinned && floating && 'shadow-popover',
           )}
         >

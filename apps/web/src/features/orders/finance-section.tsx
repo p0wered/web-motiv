@@ -22,6 +22,7 @@ import { ConfirmDialog, Dialog } from '../../components/dialog.tsx';
 import { TextInput } from '../../components/input.tsx';
 import { Reveal } from '../../components/reveal.tsx';
 import { Section } from '../../components/section.tsx';
+import { DatePicker } from '../../components/date-picker.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { Select } from '../../components/select.tsx';
 import { TextArea } from '../../components/textarea.tsx';
@@ -363,11 +364,10 @@ function EntryDialog({
         </div>
         <Field label="Дата" error={errors.date}>
           {({ id, describedBy, invalid }) => (
-            <TextInput
+            <DatePicker
               id={id}
-              type="date"
               value={form.date}
-              onChange={(event) => setForm({ ...form, date: event.target.value })}
+              onChange={(date) => setForm({ ...form, date })}
               aria-describedby={describedBy}
               aria-invalid={invalid}
             />

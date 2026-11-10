@@ -71,7 +71,11 @@ export function Dialog({
           )}
         </div>
         {children}
-        <div className="flex flex-wrap justify-end gap-2">{actions}</div>
+        {/* Кнопки справа – одной ширины и не уже min-w-28: короткая «Готово» рядом с «Отмена»
+            не выглядит меньше. Кнопка слева (mr-auto: «Удалить», «Скачать») – по своей ширине. */}
+        <div className="flex flex-wrap justify-end gap-2 [&>:not(.mr-auto)]:min-w-28">
+          {actions}
+        </div>
       </div>
     </dialog>
   );
