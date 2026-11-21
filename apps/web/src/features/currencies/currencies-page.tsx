@@ -174,7 +174,6 @@ function CurrencyDialog({ currency, onClose }: { currency: Currency | null; onCl
       title={currency ? `Валюта ${currency.code}` : 'Новая валюта'}
       actions={
         <>
-          <Button onClick={onClose}>Отмена</Button>
           <Button
             variant="primary"
             type="submit"
@@ -183,6 +182,7 @@ function CurrencyDialog({ currency, onClose }: { currency: Currency | null; onCl
           >
             {currency ? 'Сохранить' : 'Добавить'}
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >

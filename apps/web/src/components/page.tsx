@@ -39,8 +39,8 @@ export function Page({
     <div className="relative flex min-h-full flex-col">
       <div
         className={cx(
-          'flex w-full flex-1 flex-col gap-6 px-6 pt-6 pb-12',
-          width === 'narrow' ? 'mx-auto max-w-[680px]' : 'max-w-[1400px]',
+          'mx-auto flex w-full flex-1 flex-col gap-6 px-6 pt-6 pb-12',
+          width === 'narrow' ? 'max-w-[680px]' : 'max-w-[1400px]',
         )}
       >
         <header className="flex min-h-9 flex-wrap items-end justify-between gap-3 pl-1">

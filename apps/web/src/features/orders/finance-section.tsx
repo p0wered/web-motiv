@@ -87,7 +87,9 @@ export function FinanceSection({ order }: { order: Order }) {
             </dl>
           ))}
           {/* Записи свёрнуты: обычно хватает итогов, история – по кнопке. */}
-          <div className="flex flex-col">
+          {/* -mb-2 – у свёрнутого списка кнопка отстоит от края карточки на те же 8px, что и от
+              итогов; у раскрытого pb-2 внутри Reveal возвращает обычный отступ карточки. */}
+          <div className="-mb-2 flex flex-col">
             <Button
               variant="text"
               aria-expanded={entriesOpen}
@@ -107,7 +109,7 @@ export function FinanceSection({ order }: { order: Order }) {
             </Button>
             <Reveal open={entriesOpen}>
               {/* Отступ – внутри Reveal: у свёрнутого блока он сжимается вместе с ним. */}
-              <div className="pt-2">
+              <div className="py-2">
                 <ul id={entriesId} className="flex flex-col rounded-lg bg-sunken px-3 py-1">
                   {finance.entries.map((entry, index) => (
                     <li
@@ -317,16 +319,17 @@ function EntryDialog({
               Удалить
             </Button>
           )}
-          <Button onClick={onClose}>Отмена</Button>
           <Button variant="primary" type="submit" form="finance-form" disabled={mutation.isPending}>
             {entry ? 'Сохранить' : 'Добавить'}
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >
       <form id="finance-form" onSubmit={submit} noValidate className="flex flex-col gap-4">
         <Segmented
           onCard
+          fullWidth
           label="Вид записи"
           value={form.kind}
           onChange={(kind) => setForm({ ...form, kind })}

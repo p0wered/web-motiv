@@ -20,6 +20,8 @@ interface SegmentedProps<T extends string> {
    * Тогда дорожка – sunken, а подложка выбранного – светлее неё.
    */
   onCard?: boolean;
+  /** Дорожка во всю ширину контейнера, пункты делят её поровну – как в диалоге финансов. */
+  fullWidth?: boolean;
 }
 
 interface Thumb {
@@ -35,6 +37,7 @@ export function Segmented<T extends string>({
   onChange,
   variant = 'pill',
   onCard = false,
+  fullWidth = false,
 }: SegmentedProps<T>) {
   const pill = variant === 'pill';
   const buttons = useRef(new Map<T, HTMLButtonElement>());
@@ -78,7 +81,8 @@ export function Segmented<T extends string>({
           ? cx(
               'h-9 items-stretch rounded-xl p-0.75',
               // self-start – в колонке формы дорожка по ширине пунктов, а не растянута.
-              onCard ? 'self-start bg-sunken' : 'bg-surface',
+              onCard ? 'bg-sunken' : 'bg-surface',
+              onCard && !fullWidth && 'self-start',
             )
           : 'items-center gap-3',
       )}
@@ -114,6 +118,7 @@ export function Segmented<T extends string>({
               // В text число стоит на одной базовой линии с подписью: по центру мелкие цифры
               // садятся выше слова.
               pill ? 'items-center rounded-[9px] px-3' : 'items-baseline rounded-sm',
+              fullWidth && 'flex-1 basis-0 justify-center',
               active
                 ? pill
                   ? 'text-fg'

@@ -335,6 +335,8 @@ function ForwardDialog({
       open
       onClose={onClose}
       title={`Этап «${stage.name}» выполнен?`}
+      // Один путь дальше – просто вопрос, без выбора: окно компактное.
+      size={only ? 'sm' : 'md'}
       description={
         only
           ? only.id === null
@@ -344,7 +346,6 @@ function ForwardDialog({
       }
       actions={
         <>
-          <Button onClick={onClose}>Отмена</Button>
           <Button
             variant="primary"
             autoFocus={only !== undefined}
@@ -353,6 +354,7 @@ function ForwardDialog({
           >
             Готово
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >
@@ -394,10 +396,10 @@ function ReturnDialog({
       description="Этап снова откроется у его исполнителя. Заполненное на обоих этапах сохранится."
       actions={
         <>
-          <Button onClick={onClose}>Отмена</Button>
           <Button variant="primary" disabled={pending} onClick={() => onConfirm(comment.trim())}>
             Вернуть
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >

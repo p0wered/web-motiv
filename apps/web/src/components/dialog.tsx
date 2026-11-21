@@ -8,10 +8,16 @@ interface DialogProps {
   title: string;
   description?: ReactNode;
   children?: ReactNode;
-  /** Кнопки справа внизу. */
+  /**
+   * Кнопки внизу: сначала основная (действие), потом «Отмена». Делят строку поровну;
+   * кнопка с mr-auto («Удалить», «Скачать») идёт первой и остаётся своей ширины.
+   */
   actions: ReactNode;
-  /** `lg` – просмотр документа: почти на весь экран. */
-  size?: 'md' | 'lg';
+  /**
+   * `sm` – вопрос без полей («Удалить роль?»): по содержимому, от 20rem до 440px.
+   * `md` – окно с полями. `lg` – просмотр документа: почти на весь экран.
+   */
+  size?: 'sm' | 'md' | 'lg';
 }
 
 /**
@@ -58,7 +64,12 @@ export function Dialog({
           ? 'h-[min(900px,calc(100vh-32px))] w-[min(1000px,calc(100vw-32px))]'
           : // У модального <dialog> по умолчанию overflow: auto – выпадающий список поля
             // обрезался бы краем окна. Обычное окно короткое, прокрутка ему не нужна.
-            'w-[min(440px,calc(100vw-32px))] overflow-visible',
+            cx(
+              'overflow-visible',
+              size === 'sm'
+                ? 'w-fit max-w-[min(440px,calc(100vw-32px))] min-w-[min(20rem,calc(100vw-32px))]'
+                : 'w-[min(440px,calc(100vw-32px))]',
+            ),
       )}
     >
       <div className={cx('flex flex-col gap-4 p-5', size === 'lg' && 'h-full')}>
@@ -71,11 +82,18 @@ export function Dialog({
           )}
         </div>
         {children}
-        {/* Кнопки справа – одной ширины и не уже min-w-28: короткая «Готово» рядом с «Отмена»
-            не выглядит меньше. Кнопка слева (mr-auto: «Удалить», «Скачать») – по своей ширине. */}
-        <div className="flex flex-wrap justify-end gap-2 [&>:not(.mr-auto)]:min-w-28">
-          {actions}
-        </div>
+        {size === 'lg' ? (
+          // У просмотра документа кнопки справа, «Скачать» (mr-auto) – слева.
+          <div className="flex flex-wrap justify-end gap-2 [&>:not(.mr-auto)]:min-w-28">
+            {actions}
+          </div>
+        ) : (
+          // Сетка, а не flex-1: у «Отмены» есть рамка, во flex она вышла бы на 2px шире основной.
+          // Кнопка с mr-auto – первая колонка по своей ширине, остальные делят строку поровну.
+          <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-2 has-[>.mr-auto]:grid-cols-[auto]">
+            {actions}
+          </div>
+        )}
       </div>
     </dialog>
   );
@@ -111,9 +129,9 @@ export function ConfirmDialog({
       onClose={onClose}
       title={title}
       description={description}
+      size="sm"
       actions={
         <>
-          <Button onClick={onClose}>Отмена</Button>
           <Button
             variant={tone === 'danger' ? 'danger-soft' : 'primary'}
             disabled={pending}
@@ -122,6 +140,7 @@ export function ConfirmDialog({
           >
             {confirmLabel}
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >

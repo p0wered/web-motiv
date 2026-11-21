@@ -190,10 +190,10 @@ function StatusDialog({ status, onClose }: { status: Status | null; onClose: () 
       title={status ? 'Статус' : 'Новый статус'}
       actions={
         <>
-          <Button onClick={onClose}>Отмена</Button>
           <Button variant="primary" type="submit" form="status-form" disabled={mutation.isPending}>
             {status ? 'Сохранить' : 'Добавить'}
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >

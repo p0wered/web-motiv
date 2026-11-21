@@ -281,10 +281,10 @@ function TransitionDialog({
           <Button className="mr-auto" variant="ghost" onClick={() => setValue(linear(rows, index))}>
             По порядку
           </Button>
-          <Button onClick={onClose}>Отмена</Button>
           <Button variant="primary" disabled={empty} onClick={() => onSave(value)}>
             Готово
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >

@@ -110,10 +110,10 @@ export function CreateSubOrderDialog({
       }
       actions={
         <>
-          <Button onClick={onClose}>Отмена</Button>
           <Button variant="primary" type="submit" form="sub-order-form" disabled={create.isPending}>
             {kind === 'split' ? 'Выделить' : 'Создать'}
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >

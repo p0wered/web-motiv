@@ -86,7 +86,6 @@ export function HeaderDialog({ order, onClose }: { order: Order; onClose: () => 
       title={`Заказ ${order.number}`}
       actions={
         <>
-          <Button onClick={onClose}>Отмена</Button>
           <Button
             variant="primary"
             disabled={update.isPending}
@@ -96,6 +95,7 @@ export function HeaderDialog({ order, onClose }: { order: Order; onClose: () => 
           >
             Сохранить
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >
@@ -164,7 +164,6 @@ export function ResponsibleDialog({
       description="Ответственный ведёт заказ: может работать на любом его этапе."
       actions={
         <>
-          <Button onClick={onClose}>Отмена</Button>
           <Button
             variant="primary"
             disabled={update.isPending || userId === String(order.responsible.id)}
@@ -177,6 +176,7 @@ export function ResponsibleDialog({
           >
             Сохранить
           </Button>
+          <Button onClick={onClose}>Отмена</Button>
         </>
       }
     >
@@ -223,7 +223,6 @@ export function CancelDialog({
       }
       actions={
         <>
-          <Button onClick={onClose}>Не отменять</Button>
           <Button
             variant="danger-soft"
             disabled={cancel.isPending}
@@ -236,6 +235,7 @@ export function CancelDialog({
           >
             Отменить
           </Button>
+          <Button onClick={onClose}>Не отменять</Button>
         </>
       }
     >
