@@ -161,30 +161,12 @@ export function fileOf(file: FileRow, users: Map<number, UserRef>): OrderFile {
     id: file.id,
     documentId: file.documentId,
     version: file.version,
-    stageId: file.orderStageId,
-    fieldId: file.fieldId,
     name: file.originalName,
     mime: file.mime,
     size: file.size,
     uploadedAt: file.uploadedAt.toISOString(),
     uploadedBy: users.get(file.uploadedBy) ?? null,
   };
-}
-
-/** Сколько документов (не версий) в каждом поле этапа подзаказа – для «Готово». */
-export function documentCounts(db: AppDb | Tx, subId: number, stageId: number) {
-  const documents = new Map<string, Set<string>>();
-  for (const file of db
-    .select({ fieldId: files.fieldId, documentId: files.documentId })
-    .from(files)
-    .where(and(eq(files.subOrderId, subId), eq(files.orderStageId, stageId)))
-    .all()) {
-    if (file.fieldId === null) continue;
-    const set = documents.get(file.fieldId) ?? new Set<string>();
-    set.add(file.documentId);
-    documents.set(file.fieldId, set);
-  }
-  return new Map([...documents].map(([fieldId, set]) => [fieldId, set.size]));
 }
 
 const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
@@ -397,6 +379,32 @@ export class OrdersService {
     );
   }
 
+  private canEditDocuments(viewer: Viewer, order: OrderRow, stages: StageRow[], subs: SubRow[]) {
+    return (
+      order.state !== 'archived' &&
+      (order.responsibleId === viewer.id ||
+        subs.some((sub) =>
+          canAct(
+            viewer,
+            order,
+            sub,
+            stages.find((stage) => stage.id === sub.currentStageId),
+          ),
+        ))
+    );
+  }
+
+  assertCanEditDocuments(db: AppDb | Tx, id: number, viewer: Viewer): OrderRow {
+    const { order, stages } = this.load(db, id, viewer);
+    if (!this.canEditDocuments(viewer, order, stages, this.subsOf(db, [id]))) {
+      throw new HttpError(
+        403,
+        'Документы может менять ответственный или исполнитель активного этапа заказа.',
+      );
+    }
+    return order;
+  }
+
   get(id: number, viewer: Viewer): Order {
     const { order, stages: stageRows } = this.load(this.db, id, viewer);
     const refs = loadRefs(this.db);
@@ -447,9 +455,6 @@ export class OrdersService {
             .filter((row) => row.subOrderId === sub.id)
             .map((row) => [String(row.orderStageId), row.values]),
         ),
-        files: fileRows
-          .filter((file) => file.subOrderId === sub.id)
-          .map((file) => fileOf(file, refs.users)),
         moves: moves.map((move) => ({
           id: move.id,
           kind: move.kind,
@@ -469,7 +474,6 @@ export class OrdersService {
           previousStage(moves) !== null,
         canCreateChild:
           order.state !== 'draft' && sub.kind !== 'tail' && (responsible || manage || executor),
-        canEditDocuments: canAct(viewer, order, sub, current),
       };
     });
 
@@ -491,6 +495,10 @@ export class OrdersService {
         toArchive: stage.toArchive,
       })),
       subOrders: subOrderList,
+      files: fileRows
+        .filter((file) => file.financeEntryId === null)
+        .map((file) => fileOf(file, refs.users)),
+      canEditDocuments: this.canEditDocuments(viewer, order, stageRows, subs),
       history,
       comments: this.commentsOf(id, refs),
       finance: {
@@ -742,7 +750,7 @@ export class OrdersService {
       const values: StageValues = {};
       for (const [fieldId, value] of Object.entries(input.values)) {
         const field = fieldsById.get(fieldId);
-        if (!field || field.type === 'file') {
+        if (!field) {
           errors[fieldId] = 'Такого поля в этапе нет';
           continue;
         }
@@ -809,11 +817,7 @@ export class OrdersService {
       if (!stage) throw new HttpError(409, 'Подзаказ не на этапе.');
       assertCanAct(viewer, order, sub, stage);
 
-      const missing = missingRequiredFields(
-        stage.fields,
-        this.valuesOf(tx, sub.id, stage.id),
-        documentCounts(tx, sub.id, stage.id),
-      );
+      const missing = missingRequiredFields(stage.fields, this.valuesOf(tx, sub.id, stage.id));
       if (missing.length > 0) {
         throw new HttpError(
           422,

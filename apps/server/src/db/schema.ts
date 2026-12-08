@@ -15,7 +15,6 @@ import {
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import {
-  check,
   index,
   integer,
   primaryKey,
@@ -331,7 +330,7 @@ export const comments = sqliteTable(
 );
 
 /**
- * Файлы – версии документов. Документ (`document_id`) – либо файл поля этапа подзаказа, либо
+ * Файлы – версии документов. Документ (`document_id`) – либо общий документ заказа, либо
  * вложение финансовой записи. Старые версии остаются только для чтения.
  */
 export const files = sqliteTable(
@@ -345,9 +344,6 @@ export const files = sqliteTable(
     /** Общий id всех версий документа – id его первой версии. */
     documentId: text('document_id').notNull(),
     version: integer('version').notNull(),
-    subOrderId: integer('sub_order_id').references(() => subOrders.id),
-    orderStageId: integer('order_stage_id').references(() => orderStages.id),
-    fieldId: text('field_id'),
     financeEntryId: integer('finance_entry_id').references(() => financeEntries.id),
     originalName: text('original_name').notNull(),
     mime: text('mime').notNull(),
@@ -361,13 +357,8 @@ export const files = sqliteTable(
   (t) => [
     index('files_order').on(t.orderId),
     index('files_document').on(t.documentId),
-    index('files_sub_order_stage').on(t.subOrderId, t.orderStageId),
     index('files_finance').on(t.financeEntryId),
     uniqueIndex('files_document_version').on(t.documentId, t.version),
-    check(
-      'files_owner',
-      sql`(${t.financeEntryId} IS NOT NULL) <> (${t.subOrderId} IS NOT NULL AND ${t.orderStageId} IS NOT NULL AND ${t.fieldId} IS NOT NULL)`,
-    ),
   ],
 );
 

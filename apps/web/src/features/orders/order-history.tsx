@@ -60,10 +60,12 @@ function describe(event: AuditEvent): string {
       const version =
         Number(payload.version ?? 1) > 1 ? ` – версия ${String(payload.version)}` : '';
       if (payload.finance) return `Финансы: прикреплён файл ${str(payload.name)}`;
+      if (!payload.stage) return `Прикреплён файл ${str(payload.name)}${version}`;
       return `${of}«${str(payload.stage)}»: прикреплён файл ${str(payload.name)}${version}`;
     }
     case 'order.file_deleted':
       if (payload.finance) return `Финансы: удалён файл ${str(payload.name)}`;
+      if (!payload.stage) return `Удалён файл ${str(payload.name)}`;
       return `${of}«${str(payload.stage)}»: удалён файл ${str(payload.name)}`;
     case 'order.finance_added':
       return `${finance(payload)} – внесено`;

@@ -17,7 +17,7 @@ interface FieldInputProps {
 
 const labelOf = (field: StageField) => (field.required ? `${field.label} *` : field.label);
 
-/** Поле этапа для заполнения – по его типу. Файлы – отдельно (FileField). */
+/** Поле этапа для заполнения – по его типу. */
 export function FieldInput({ field, value, onChange, error, users }: FieldInputProps) {
   const hint = field.hint || undefined;
   const text = typeof value === 'string' ? value : '';

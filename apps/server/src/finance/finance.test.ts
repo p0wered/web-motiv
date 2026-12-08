@@ -124,7 +124,8 @@ describe('финансы заказа', () => {
     expect((await attach(as.manager)).statusCode).toBe(403);
     const withFile = (await attach(as.buh)).json();
     const file = withFile.finance.entries[0].files[0];
-    expect(file).toMatchObject({ name: 'Платёжка.pdf', version: 1, stageId: null });
+    expect(file).toMatchObject({ name: 'Платёжка.pdf', version: 1 });
+    expect(withFile.files).toEqual([]);
     // Видящий заказ – скачивает.
     expect(
       (await t.app.inject({ url: `/api/files/${file.id}`, headers: as.manager })).statusCode,
@@ -266,21 +267,15 @@ describe('версии документов', () => {
         payload: { version: sub().version, toStageId: stageIds.schet },
       })
     ).json();
-    order = (
-      await send(
-        as.buh,
-        `/api/sub-orders/${sub().id}/stages/${stageIds.schet}/fields/${fields.invoiceFile.id}/files`,
-        'Счёт.pdf',
-      )
-    ).json();
-    const first = sub().files[0];
+    order = (await send(as.buh, `/api/orders/${order.id}/files`, 'Счёт.pdf')).json();
+    const first = order.files[0];
 
     expect(
       (await send(as.sklad, `/api/files/${first.id}/versions`, 'Счёт v2.pdf')).statusCode,
     ).toBe(403);
     order = (await send(as.buh, `/api/files/${first.id}/versions`, 'Счёт v2.pdf')).json();
     expect(
-      sub().files.map((file: { version: number; documentId: string; name: string }) => [
+      order.files.map((file: { version: number; documentId: string; name: string }) => [
         file.version,
         file.documentId,
         file.name,
@@ -290,7 +285,7 @@ describe('версии документов', () => {
       [2, first.documentId, 'Счёт v2.pdf'],
     ]);
 
-    // Две версии – один документ: поле с одним файлом заполнено, «Готово» проходит.
+    // Версии общего документа сохраняются при переходе на другой этап.
     order = (
       await t.app.inject({
         method: 'PUT',

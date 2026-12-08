@@ -2,7 +2,6 @@ import { STAGE_FIELD_TYPE_LABELS, type StageField, type StageFieldType } from '@
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
-import { Checkbox } from '../../components/checkbox.tsx';
 import { TextInput } from '../../components/input.tsx';
 import { Reveal } from '../../components/reveal.tsx';
 import { Select } from '../../components/select.tsx';
@@ -120,15 +119,6 @@ export function FieldEditor({ field, onChange, onRemove, handle, error, isNew }:
               options={field.options}
               onChange={(options) => onChange({ ...field, options })}
             />
-          )}
-          {field.type === 'file' && (
-            <div className="-mx-2.5">
-              <Checkbox
-                checked={field.multiple}
-                onChange={(multiple) => onChange({ ...field, multiple })}
-                label="Можно загрузить несколько файлов"
-              />
-            </div>
           )}
         </div>
       </Reveal>

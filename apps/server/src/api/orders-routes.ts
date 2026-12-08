@@ -36,11 +36,6 @@ export const viewerOf = (request: FastifyRequest): Viewer => {
 };
 
 const fileParamsSchema = z.strictObject({ fileId: z.uuid() });
-const uploadParamsSchema = z.strictObject({
-  id: z.coerce.number().int().positive(),
-  stageId: z.coerce.number().int().positive(),
-  fieldId: z.uuid(),
-});
 const downloadQuerySchema = z.strictObject({ inline: z.enum(['1']).optional() });
 /** Версия в строке запроса: у DELETE тела нет. */
 const versionQuerySchema = z.strictObject({ version: z.coerce.number().int().nonnegative() });
@@ -169,14 +164,10 @@ export function registerOrdersRoutes(
     return reply.code(201).send(orders.get(orderId, viewer));
   };
 
-  api.post(
-    '/sub-orders/:id/stages/:stageId/fields/:fieldId/files',
-    anyone,
-    async (request, reply) => {
-      const { id, stageId, fieldId } = parseParams(uploadParamsSchema, request.params);
-      return receive(request, reply, { kind: 'field', subOrderId: id, stageId, fieldId });
-    },
-  );
+  api.post('/orders/:id/files', anyone, async (request, reply) => {
+    const { id } = parseParams(idParamsSchema, request.params);
+    return receive(request, reply, { kind: 'order', orderId: id });
+  });
 
   // Новая версия документа: подзаказа – тому, кто с ним сейчас работает; вложения – по праву.
   api.post('/files/:fileId/versions', anyone, async (request, reply) => {

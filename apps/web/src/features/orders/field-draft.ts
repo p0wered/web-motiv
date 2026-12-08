@@ -9,7 +9,6 @@ export function toDraft(fields: readonly StageField[], values: StageValues): Dra
   const draft: Draft = {};
   for (const field of fields) {
     const value = values[field.id];
-    if (field.type === 'file') continue;
     if (field.type === 'checkbox') draft[field.id] = value === true;
     else if (value === null || value === undefined) draft[field.id] = '';
     // Дробная часть – через запятую, как привычно; при сохранении запятая снова станет точкой.
@@ -27,7 +26,6 @@ export function fromDraft(
   const values: StageValues = {};
   const errors: Record<string, string> = {};
   for (const field of fields) {
-    if (field.type === 'file') continue;
     const raw = draft[field.id];
     let value: StageFieldValue = null;
     if (field.type === 'checkbox') value = raw === true;
@@ -52,7 +50,6 @@ export function draftChanged(
 ): boolean {
   const { values } = fromDraft(fields, draft);
   return fields.some((field) => {
-    if (field.type === 'file') return false;
     const before = saved[field.id];
     const after = values[field.id];
     const norm = (value: StageFieldValue | undefined) =>

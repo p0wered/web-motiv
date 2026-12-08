@@ -58,7 +58,6 @@ export async function setupOffice(deps: Pick<AppDeps, 'freeDiskBytes'> = {}) {
   const fields = {
     items: field('textarea', 'Позиции', true),
     invoice: field('text', 'Номер счёта', true),
-    invoiceFile: field('file', 'Счёт', true, { multiple: false }),
     supplier: field('text', 'Поставщик', false),
     shipped: field('checkbox', 'Отгружено', true),
   };
@@ -67,7 +66,7 @@ export async function setupOffice(deps: Pick<AppDeps, 'freeDiskBytes'> = {}) {
     await createStage(t, admin, {
       name: 'Счёт',
       roleName: 'Бухгалтер',
-      fields: [fields.invoice, fields.invoiceFile],
+      fields: [fields.invoice],
       defaultStatusId: waiting.id,
     })
   ).json();

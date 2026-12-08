@@ -10,7 +10,6 @@ import {
   Calendar,
   Hash,
   type LucideIcon,
-  Paperclip,
   SquareCheck,
   SquareChevronDown,
   Type,
@@ -26,7 +25,6 @@ export const FIELD_TYPE_ICONS: Record<StageFieldType, LucideIcon> = {
   select: SquareChevronDown,
   checkbox: SquareCheck,
   user: UserRound,
-  file: Paperclip,
 };
 
 const FIELD_TYPE_DESCRIPTIONS: Record<StageFieldType, string> = {
@@ -37,7 +35,6 @@ const FIELD_TYPE_DESCRIPTIONS: Record<StageFieldType, string> = {
   select: 'Один из заданных вариантов',
   checkbox: 'Да или нет',
   user: 'Кто-то из сотрудников',
-  file: 'Счёт, УПД, фото',
 };
 
 export const FIELD_TYPE_OPTIONS = STAGE_FIELD_TYPES.map((type) => ({
@@ -62,8 +59,6 @@ export function withType(field: StageField, type: StageFieldType): StageField {
         type,
         options: field.type === 'select' ? field.options : [{ id: newId(), label: '' }],
       };
-    case 'file':
-      return { ...base, type, multiple: field.type === 'file' ? field.multiple : false };
     default:
       return { ...base, type };
   }

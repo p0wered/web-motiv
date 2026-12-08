@@ -12,6 +12,7 @@ import { CARD, cx, Notice } from '../../components/ui.tsx';
 import { statusColorProps } from '../statuses/status-color.ts';
 import { FinanceSection } from './finance-section.tsx';
 import { OrderActions } from './order-actions.tsx';
+import { OrderDocuments } from './order-documents.tsx';
 import { OrderFeed } from './order-history.tsx';
 import { OrderInfo } from './order-info.tsx';
 import { OrderStateBadge } from './order-status.tsx';
@@ -21,8 +22,7 @@ import { defaultStageId, shownStatus } from './sub-order.ts';
 
 /**
  * Карточка заказа (REWORK.md §5.3): переключатель подзаказов; слева – этапы схемы и путь
- * выбранного подзаказа, в центре – выбранный этап, документы подзаказа и лента, справа – заказ
- * и финансы. Действия – меню в шапке. Выбор подзаказа и этапа хранится в адресе
+ * выбранного подзаказа, в центре – этап, финансы и лента, справа – заказ и его документы. Действия – меню в шапке. Выбор подзаказа и этапа хранится в адресе
  * (?sub=, ?stage=); по умолчанию – основной подзаказ на текущем этапе.
  */
 export function OrderPage() {
@@ -101,8 +101,9 @@ export function OrderPage() {
             <OrderFeed order={data} />
           </div>
           {/* Как этапы: прилипает только в три колонки. */}
-          <div className="lg:col-span-2 xl:sticky xl:top-6 xl:col-span-1">
+          <div className="flex min-w-0 flex-col gap-6 lg:col-span-2 xl:sticky xl:top-6 xl:col-span-1">
             <OrderInfo order={data} sub={sub} />
+            <OrderDocuments key={data.id} order={data} />
           </div>
         </div>
       )}

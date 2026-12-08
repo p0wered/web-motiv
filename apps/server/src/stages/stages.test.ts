@@ -31,11 +31,10 @@ describe('этапы', () => {
         },
         {
           id: randomUUID(),
-          type: 'file',
+          type: 'date',
           label: 'Счёт',
           required: true,
           hint: '',
-          multiple: false,
         },
       ],
     });

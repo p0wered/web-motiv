@@ -228,8 +228,8 @@ const CASES: Case[] = [
   },
   {
     method: 'POST',
-    url: '/api/sub-orders/999/stages/1/fields/00000000-0000-4000-8000-000000000001/files',
-    route: '/api/sub-orders/:id/stages/:stageId/fields/:fieldId/files',
+    url: '/api/orders/999/files',
+    route: '/api/orders/:id/files',
     access: 'authenticated',
   },
   { method: 'GET', url: '/api/statuses', route: '/api/statuses', access: 'authenticated' },

@@ -9,7 +9,6 @@ export const STAGE_FIELD_TYPES = [
   'select',
   'checkbox',
   'user',
-  'file',
 ] as const;
 
 export const STAGE_FIELD_LIMIT = 50;
@@ -43,7 +42,6 @@ export const stageFieldSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({ ...fieldBase, type: z.literal('checkbox') }),
   z.strictObject({ ...fieldBase, type: z.literal('user') }),
-  z.strictObject({ ...fieldBase, type: z.literal('file'), multiple: z.boolean() }),
 ]);
 
 export type StageField = z.output<typeof stageFieldSchema>;
@@ -58,7 +56,6 @@ export const STAGE_FIELD_TYPE_LABELS: Record<StageFieldType, string> = {
   select: 'Выбор из списка',
   checkbox: 'Флажок',
   user: 'Сотрудник',
-  file: 'Файлы',
 };
 
 /** Что не так с набором полей (одинаковые названия и т. п.): номер поля и текст; пусто – всё хорошо. */

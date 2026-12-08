@@ -2,7 +2,6 @@ import {
   type DirectoryUser,
   missingRequiredFields,
   type Order,
-  type OrderFile,
   type OrderStage,
   type SubOrder,
 } from '@webmotiv/shared';
@@ -21,9 +20,7 @@ import { formatDateTime, shortName } from '../../lib/format.ts';
 import { type Draft, draftChanged, fromDraft, toDraft } from './field-draft.ts';
 import { FieldInput } from './field-input.tsx';
 import { FieldValueText } from './field-value.tsx';
-import { FileField } from './file-field.tsx';
-import { FilePreview } from './file-preview.tsx';
-import { completedBy, documentsOf, nextOptions, stageState } from './sub-order.ts';
+import { completedBy, nextOptions, stageState } from './sub-order.ts';
 
 const VERSION_CONFLICT = 'version_conflict';
 
@@ -61,16 +58,11 @@ function stageMeta(order: Order, sub: SubOrder, stage: OrderStage): string {
 /** Выбранный этап подзаказа: работа на нём (если он сейчас ваш) или просмотр. */
 export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProps) {
   const values = sub.values[stage.id] ?? {};
-  // В полях – последние версии документов; старые – в блоке «Документы».
-  const files = documentsOf(sub.files.filter((file) => file.stageId === stage.id)).map(
-    (document) => document.latest,
-  );
   // key в родителе – по подзаказу и этапу: при переходе черновик начинается заново.
   const [draft, setDraft] = useState<Draft>(() => toDraft(stage.fields, values));
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [dialog, setDialog] = useState<'forward' | 'return' | null>(null);
-  const [preview, setPreview] = useState<OrderFile | null>(null);
   const save = useSaveStage(sub.id, stage.id);
   const forward = useForward(sub.id);
   const back = useReturn(sub.id);
@@ -88,11 +80,7 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
   );
   const returnTo = order.stages.find((item) => item.id === sub.returnToStageId);
 
-  const fileCounts = new Map<string, number>();
-  for (const file of files) {
-    if (file.fieldId) fileCounts.set(file.fieldId, (fileCounts.get(file.fieldId) ?? 0) + 1);
-  }
-  const missing = missingRequiredFields(stage.fields, values, fileCounts);
+  const missing = missingRequiredFields(stage.fields, values);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -205,55 +193,28 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
           )}
 
           {editable ? (
-            stage.fields.map((field) =>
-              field.type === 'file' ? (
-                <FileField
-                  key={field.id}
-                  subOrderId={sub.id}
-                  stageId={stage.id}
-                  field={field}
-                  files={files.filter((file) => file.fieldId === field.id)}
-                  editable
-                  onPreview={setPreview}
-                  error={errors[field.id]}
-                />
-              ) : (
-                <FieldInput
-                  key={field.id}
-                  field={field}
-                  value={draft[field.id] ?? ''}
-                  onChange={(value) => {
-                    setClientErrors((current) =>
-                      Object.fromEntries(
-                        Object.entries(current).filter(([key]) => key !== field.id),
-                      ),
-                    );
-                    setDraft((current) => ({ ...current, [field.id]: value }));
-                  }}
-                  error={errors[field.id]}
-                  users={users}
-                />
-              ),
-            )
+            stage.fields.map((field) => (
+              <FieldInput
+                key={field.id}
+                field={field}
+                value={draft[field.id] ?? ''}
+                onChange={(value) => {
+                  setClientErrors((current) =>
+                    Object.fromEntries(Object.entries(current).filter(([key]) => key !== field.id)),
+                  );
+                  setDraft((current) => ({ ...current, [field.id]: value }));
+                }}
+                error={errors[field.id]}
+                users={users}
+              />
+            ))
           ) : (
             <dl className="flex flex-col gap-3">
               {stage.fields.map((field) => (
                 <div key={field.id} className="flex flex-wrap gap-x-6 gap-y-0.5">
                   <dt className="w-32 shrink-0 text-[13px] text-subtle">{field.label}:</dt>
                   <dd className="min-w-0 flex-1 text-sm text-fg">
-                    {field.type === 'file' ? (
-                      <FileField
-                        subOrderId={sub.id}
-                        stageId={stage.id}
-                        field={field}
-                        files={files.filter((file) => file.fieldId === field.id)}
-                        editable={false}
-                        onPreview={setPreview}
-                        hideLabel
-                      />
-                    ) : (
-                      <FieldValueText field={field} value={values[field.id]} users={users} />
-                    )}
+                    <FieldValueText field={field} value={values[field.id]} users={users} />
                   </dd>
                 </div>
               ))}
@@ -304,7 +265,6 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
           }
         />
       )}
-      <FilePreview file={preview} onClose={() => setPreview(null)} />
     </form>
   );
 }

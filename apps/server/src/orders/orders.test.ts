@@ -18,7 +18,6 @@ interface SubJson {
   returnToStageId: number | null;
   status: { name: string } | null;
   values: Record<string, Record<string, unknown>>;
-  files: { id: string; name: string }[];
   canAct: boolean;
   cancelled: boolean;
 }
@@ -78,16 +77,14 @@ async function back(t: TestApp, headers: Headers, target: SubJson, comment = '')
 async function upload(
   t: TestApp,
   headers: Headers,
-  target: SubJson,
-  stageId: number,
-  fieldId: string,
+  orderId: number,
   name: string,
   content: Buffer,
 ) {
   const body = multipart(name, content);
   return t.app.inject({
     method: 'POST',
-    url: `/api/sub-orders/${target.id}/stages/${stageId}/fields/${fieldId}/files`,
+    url: `/api/orders/${orderId}/files`,
     headers: { ...headers, ...body.headers },
     payload: body.payload,
   });
@@ -129,9 +126,7 @@ async function atPurchase(office: Office) {
   order = (
     await save(t, as.buh, sub(order), stageIds.schet, { [fields.invoice.id]: 'СЧ-1' })
   ).json();
-  order = (
-    await upload(t, as.buh, sub(order), stageIds.schet, fields.invoiceFile.id, 'Счёт.pdf', PDF)
-  ).json();
+  order = (await upload(t, as.buh, order.id, 'Счёт.pdf', PDF)).json();
   return (await forward(t, as.buh, sub(order), stageIds.zakupka)).json();
 }
 
@@ -252,10 +247,6 @@ describe('движение по схеме', () => {
     // Переход не по схеме – ошибка; бухгалтер выставляет счёт и выбирает ветку «Закупка».
     order = (
       await save(t, as.buh, sub(order), stageIds.schet, { [fields.invoice.id]: '17' })
-    ).json();
-    expect((await forward(t, as.buh, sub(order), stageIds.zakupka)).json().error).toMatch(/«Счёт»/);
-    order = (
-      await upload(t, as.buh, sub(order), stageIds.schet, fields.invoiceFile.id, 'Счёт.pdf', PDF)
     ).json();
     expect((await forward(t, as.buh, sub(order), stageIds.priem)).json().fields.toStageId).toBe(
       'Такого перехода в схеме нет',
@@ -448,6 +439,13 @@ describe('подзаказы', () => {
     order = (await forward(t, as.zakup, tail, stageIds.otgruzka)).json();
     expect(sub(order, '33201-01').currentStageId).toBe(stageIds.otgruzka);
     expect(sub(order).currentStageId).toBe(stageIds.schet);
+
+    const attached = await upload(t, as.sklad, order.id, 'Накладная.pdf', PDF);
+    expect(attached.statusCode).toBe(201);
+    expect(attached.json().canEditDocuments).toBe(true);
+    order = (await getOrder(t, as.manager, order.id)).json();
+    expect(order.files).toMatchObject([{ name: 'Накладная.pdf' }]);
+    expect(order.subOrders.every((item: SubJson) => !('files' in item))).toBe(true);
 
     // Склад – не исполнитель текущего этапа основного и не ответственный.
     expect(
@@ -655,74 +653,40 @@ describe('списки и видимость', () => {
 describe('файлы заказа', () => {
   it('тип проверяется по содержимому, а не по расширению', async () => {
     const office = await setupOffice();
-    const { t, as, fields, stageIds } = office;
+    const { t, as } = office;
     const order = await atInvoice(office);
     const fake = await upload(
       t,
       as.buh,
-      sub(order),
-      stageIds.schet,
-      fields.invoiceFile.id,
+      order.id,
       'счёт.pdf',
       Buffer.from('<script>alert(1)</script>'),
     );
     expect(fake.statusCode).toBe(422);
-    const html = await upload(
-      t,
-      as.buh,
-      sub(order),
-      stageIds.schet,
-      fields.invoiceFile.id,
-      'page.html',
-      PDF,
-    );
+    const html = await upload(t, as.buh, order.id, 'page.html', PDF);
     expect(html.statusCode).toBe(422);
   });
 
   it('загрузить может только тот, кто работает на текущем этапе подзаказа', async () => {
     const office = await setupOffice();
-    const { t, as, fields, stageIds } = office;
+    const { t, as } = office;
     const order = await atInvoice(office);
-    const response = await upload(
-      t,
-      as.sklad,
-      sub(order),
-      stageIds.schet,
-      fields.invoiceFile.id,
-      'a.pdf',
-      PDF,
-    );
+    const response = await upload(t, as.sklad, order.id, 'a.pdf', PDF);
     expect(response.statusCode).toBe(403);
   });
 
-  it('скачивание: видящему заказ – с правильным именем, чужому – 404; в поле один файл', async () => {
+  it('скачивание: видящему заказ – с правильным именем, чужому – 404; в заказе несколько документов', async () => {
     const office = await setupOffice();
-    const { t, as, fields, stageIds } = office;
+    const { t, as } = office;
     const order = await atInvoice(office);
-    const uploaded = (
-      await upload(
-        t,
-        as.buh,
-        sub(order),
-        stageIds.schet,
-        fields.invoiceFile.id,
-        'Счёт №17.pdf',
-        PDF,
-      )
-    ).json();
-    const file = sub(uploaded).files[0];
+    const uploaded = (await upload(t, as.buh, order.id, 'Счёт №17.pdf', PDF)).json();
+    const file = uploaded.files[0];
     expect(file).toMatchObject({ name: 'Счёт №17.pdf', mime: 'application/pdf', size: PDF.length });
 
-    const second = await upload(
-      t,
-      as.buh,
-      sub(uploaded),
-      stageIds.schet,
-      fields.invoiceFile.id,
-      'ещё.pdf',
-      PDF,
-    );
-    expect(second.statusCode).toBe(409);
+    const second = await upload(t, as.buh, uploaded.id, 'ещё.pdf', PDF);
+    expect(second.statusCode).toBe(201);
+    expect(second.json().files).toHaveLength(2);
+    expect(second.json().subOrders[0]).not.toHaveProperty('files');
 
     const download = await t.app.inject({ url: `/api/files/${file?.id}`, headers: as.manager });
     expect(download.statusCode).toBe(200);
@@ -744,14 +708,12 @@ describe('файлы заказа', () => {
     ).toBe(404);
   });
 
-  it('удалить файл можно, пока подзаказ на этапе файла', async () => {
+  it('удалять документы может исполнитель активного этапа', async () => {
     const office = await setupOffice();
-    const { t, as, fields, stageIds } = office;
+    const { t, as } = office;
     const order = await atInvoice(office);
-    const uploaded = (
-      await upload(t, as.buh, sub(order), stageIds.schet, fields.invoiceFile.id, 'a.pdf', PDF)
-    ).json();
-    const fileId = sub(uploaded).files[0]?.id;
+    const uploaded = (await upload(t, as.buh, order.id, 'a.pdf', PDF)).json();
+    const fileId = uploaded.files[0]?.id;
     expect(
       (await t.app.inject({ method: 'DELETE', url: `/api/files/${fileId}`, headers: as.sklad }))
         .statusCode,
@@ -761,16 +723,14 @@ describe('файлы заказа', () => {
       url: `/api/files/${fileId}`,
       headers: as.buh,
     });
-    expect(sub(removed.json()).files).toEqual([]);
+    expect(removed.json().files).toEqual([]);
   });
   it('версий документа – не больше 50', async () => {
     const office = await setupOffice();
-    const { t, as, fields, stageIds } = office;
+    const { t, as } = office;
     const order = await atInvoice(office);
-    const uploaded = (
-      await upload(t, as.buh, sub(order), stageIds.schet, fields.invoiceFile.id, 'a.pdf', PDF)
-    ).json();
-    const fileId = sub(uploaded).files[0]?.id;
+    const uploaded = (await upload(t, as.buh, order.id, 'a.pdf', PDF)).json();
+    const fileId = uploaded.files[0]?.id;
     for (let i = 2; i <= VERSIONS_PER_DOCUMENT_LIMIT; i++) {
       expect((await uploadVersion(t, as.buh, fileId, `v${i}.pdf`)).statusCode).toBe(201);
     }
@@ -781,16 +741,14 @@ describe('файлы заказа', () => {
 
   it('параллельные загрузки не превышают лимиты и не оставляют файлов без записи', async () => {
     const office = await setupOffice();
-    const { t, as, fields, stageIds } = office;
+    const { t, as } = office;
     const order = await atInvoice(office);
     const both = await Promise.all(
-      ['a.pdf', 'b.pdf'].map((name) =>
-        upload(t, as.buh, sub(order), stageIds.schet, fields.invoiceFile.id, name, PDF),
-      ),
+      ['a.pdf', 'b.pdf'].map((name) => upload(t, as.buh, order.id, name, PDF)),
     );
-    expect(both.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+    expect(both.map((response) => response.statusCode).sort()).toEqual([201, 201]);
     const created = both.find((response) => response.statusCode === 201)?.json();
-    const fileId = sub(created).files[0]?.id;
+    const fileId = created.files[0]?.id;
 
     const versions = await Promise.all(
       [0, 1, 2, 3].map((i) => uploadVersion(t, as.buh, fileId, `p${i}.pdf`)),
@@ -800,23 +758,15 @@ describe('файлы заказа', () => {
       id: string;
       version: number;
     }[];
-    expect(rows.map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
+    expect(rows.map((row) => row.version)).toEqual([1, 1, 2, 3, 4, 5]);
     expect(diskFiles(t).sort()).toEqual(rows.map((row) => row.id).sort());
   });
 
   it('не принимает файл, когда на диске кончается место', async () => {
     const office = await setupOffice({ freeDiskBytes: async () => 0 });
-    const { t, as, fields, stageIds } = office;
+    const { t, as } = office;
     const order = await atInvoice(office);
-    const response = await upload(
-      t,
-      as.buh,
-      sub(order),
-      stageIds.schet,
-      fields.invoiceFile.id,
-      'a.pdf',
-      PDF,
-    );
+    const response = await upload(t, as.buh, order.id, 'a.pdf', PDF);
     expect(response.statusCode).toBe(507);
     expect(response.json().error).toMatch(/место/);
     expect(diskFiles(t)).toEqual([]);

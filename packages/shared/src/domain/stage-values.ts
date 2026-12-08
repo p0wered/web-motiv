@@ -37,14 +37,11 @@ export function stageValueProblem(field: StageField, value: StageFieldValue): st
       return typeof value === 'number' && Number.isInteger(value) && value > 0
         ? null
         : 'Выберите сотрудника';
-    case 'file':
-      return 'Файлы прикрепляются отдельно';
   }
 }
 
-/** Заполнено ли поле: у флажка – отмечен, у файлов – есть хотя бы один. */
-export function isFieldFilled(field: StageField, values: StageValues, fileCount: number): boolean {
-  if (field.type === 'file') return fileCount > 0;
+/** Заполнено ли поле: у флажка – отмечен. */
+export function isFieldFilled(field: StageField, values: StageValues): boolean {
   const value = values[field.id];
   if (field.type === 'checkbox') return value === true;
   if (typeof value === 'string') return value.trim() !== '';
@@ -55,9 +52,6 @@ export function isFieldFilled(field: StageField, values: StageValues, fileCount:
 export function missingRequiredFields(
   fields: readonly StageField[],
   values: StageValues,
-  fileCounts: ReadonlyMap<string, number>,
 ): StageField[] {
-  return fields.filter(
-    (field) => field.required && !isFieldFilled(field, values, fileCounts.get(field.id) ?? 0),
-  );
+  return fields.filter((field) => field.required && !isFieldFilled(field, values));
 }

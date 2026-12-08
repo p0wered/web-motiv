@@ -145,11 +145,11 @@ export const useSetStatus = (subId: number) =>
     post<{ version: number; statusId: number | null }>(`/sub-orders/${subId}/status`, 'PUT'),
   );
 
-export function useUploadFile(subId: number, stageId: number, fieldId: string) {
+export function useUploadOrderFile(orderId: number) {
   return useOrderMutation((file: File) => {
     const form = new FormData();
     form.append('file', file);
-    return apiRequest(`/sub-orders/${subId}/stages/${stageId}/fields/${fieldId}/files`, {
+    return apiRequest(`/orders/${orderId}/files`, {
       method: 'POST',
       body: form,
       schema: orderSchema,

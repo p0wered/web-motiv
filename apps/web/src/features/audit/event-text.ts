@@ -194,12 +194,20 @@ export function describeEvent(event: AuditEvent): string {
       return `Заказ ${str(payload.number)}: отменено – ${list(payload.subOrders).join(', ')}${reason ? `: ${reason}` : ''}`;
     }
     case 'order.file_uploaded': {
-      const where = payload.finance ? 'финансы' : `этап «${str(payload.stage)}»`;
+      const where = payload.finance
+        ? 'финансы'
+        : payload.stage
+          ? `этап «${str(payload.stage)}»`
+          : 'документы заказа';
       const version = Number(payload.version ?? 1) > 1 ? `, версия ${String(payload.version)}` : '';
       return `Заказ ${subOrderOf(payload)}, ${where}: прикреплён файл «${str(payload.name)}»${version}`;
     }
     case 'order.file_deleted': {
-      const where = payload.finance ? 'финансы' : `этап «${str(payload.stage)}»`;
+      const where = payload.finance
+        ? 'финансы'
+        : payload.stage
+          ? `этап «${str(payload.stage)}»`
+          : 'документы заказа';
       return `Заказ ${subOrderOf(payload)}, ${where}: удалён файл «${str(payload.name)}»`;
     }
     case 'order.file_downloaded':

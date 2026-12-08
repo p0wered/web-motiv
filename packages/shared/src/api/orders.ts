@@ -117,14 +117,12 @@ export const ordersQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
-/** Версия документа: файл поля этапа подзаказа или вложение финансовой записи. */
+/** Версия документа: общий файл заказа или вложение финансовой записи. */
 export const orderFileSchema = z.object({
   id: z.string(),
   /** Общий для всех версий документа. */
   documentId: z.string(),
   version: z.number(),
-  stageId: z.number().nullable(),
-  fieldId: z.string().nullable(),
   name: z.string(),
   mime: z.string(),
   size: z.number(),
@@ -168,8 +166,6 @@ export const subOrderSchema = z.object({
   createdAt: z.iso.datetime(),
   /** Значения полей по этапам (ключ – id этапа заказа). */
   values: z.record(z.string(), z.record(z.string(), stageFieldValueSchema)),
-  /** Все версии документов подзаказа, от старых к новым. */
-  files: z.array(orderFileSchema),
   moves: z.array(moveSchema),
   /** Куда отправит «Вернуть» (или на какой этап вернёт из архива). */
   returnToStageId: z.number().nullable(),
@@ -182,8 +178,6 @@ export const subOrderSchema = z.object({
   canUnarchive: z.boolean(),
   /** Может выделить из него часть или создать хвост. */
   canCreateChild: z.boolean(),
-  /** Может загружать новые версии документов: подзаказ на его этапе (или он ответственный). */
-  canEditDocuments: z.boolean(),
 });
 
 /** Подзаказ в строке списка. */
@@ -261,6 +255,8 @@ export const orderSchema = orderSummarySchema.omit({ subOrders: true }).extend({
   createdBy: userRefSchema,
   stages: z.array(orderStageSchema),
   subOrders: z.array(subOrderSchema),
+  files: z.array(orderFileSchema),
+  canEditDocuments: z.boolean(),
   history: z.array(eventSchema),
   comments: z.array(commentSchema),
   finance: z.object({

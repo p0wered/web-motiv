@@ -123,18 +123,14 @@ const SHIPPING = {
 const F = {
   contact: field('text', 'Контакт покупателя', false),
   items: field('textarea', 'Перечень позиций', true),
-  request: field('file', 'Заявка покупателя', false, { multiple: true }),
   invoiceNumber: field('text', 'Номер счёта', true),
   amount: field('number', 'Сумма', true, { hint: 'С НДС, ₽' }),
-  invoice: field('file', 'Счёт', true, { multiple: false }),
   supplier: field('text', 'Поставщик', true),
   expectedOn: field('date', 'Ожидаемая дата поступления', true),
-  supplierOrder: field('file', 'Заказ поставщику', false, { multiple: false }),
   arrivedOn: field('date', 'Дата поступления', true),
   allArrived: field('checkbox', 'Всё пришло', true),
   shipping: field('select', 'Способ отправки', true, { options: Object.values(SHIPPING) }),
   track: field('text', 'Трек-номер', false),
-  upd: field('file', 'УПД', true, { multiple: false }),
 };
 
 // ---- Статусы ----
@@ -171,21 +167,21 @@ const STAGES: Record<
     description: 'Что и кому нужно: позиции, контакт, заявка покупателя.',
     executor: { responsible: true },
     status: null,
-    fields: [F.contact, F.items, F.request],
+    fields: [F.contact, F.items],
   },
   invoice: {
     name: 'Счёт',
     description: 'Выставить счёт по перечню позиций.',
     executor: { role: 'Бухгалтер' },
     status: 'awaitingPayment',
-    fields: [F.invoiceNumber, F.amount, F.invoice],
+    fields: [F.invoiceNumber, F.amount],
   },
   purchase: {
     name: 'Закупка у поставщика',
     description: 'Заказать недостающие позиции у поставщика.',
     executor: { role: 'Закупщик' },
     status: 'awaitingSupply',
-    fields: [F.supplier, F.expectedOn, F.supplierOrder],
+    fields: [F.supplier, F.expectedOn],
   },
   arrival: {
     name: 'Поступление на склад',
@@ -200,7 +196,7 @@ const STAGES: Record<
     description: 'Собрать и отправить заказ покупателю.',
     executor: { role: 'Склад' },
     status: 'readyToShip',
-    fields: [F.shipping, F.track, F.upd],
+    fields: [F.shipping, F.track],
   },
   closing: {
     name: 'Закрытие',
@@ -759,7 +755,7 @@ export async function seedDemo(
         for (const file of partial ? [] : files) {
           await filesService.upload(
             {
-              target: { kind: 'field', subOrderId: sub.id, stageId, fieldId: file.fieldId },
+              target: { kind: 'order', orderId: order.id },
               fileName: file.name,
               stream: createReadStream(path.join(DEMO_FILES_DIR, file.source)),
               truncated: () => false,
@@ -771,18 +767,14 @@ export async function seedDemo(
     };
 
     /** После возврата документы этапа загружаются заново – новыми версиями. */
-    const revise = (number: string, key: StageKey) => {
+    const revise = (key: StageKey) => {
       const by = executorOf(key);
       const { files } = stageData(key, index, demo, new Date(time));
       if (files.length === 0) return;
       plan(later(), async () => {
         const order = fresh(by);
-        const sub = subOf(order, number);
-        const stageId = stageOf(order, key);
         for (const file of files) {
-          const previous = sub.files.findLast(
-            (item) => item.stageId === stageId && item.fieldId === file.fieldId,
-          );
+          const previous = order.files.findLast((item) => item.name === file.name);
           if (!previous) continue;
           await filesService.upload(
             {
@@ -817,7 +809,7 @@ export async function seedDemo(
             return;
           }
           const revisit = filled.has(current);
-          if (revisit) revise(number, current);
+          if (revisit) revise(current);
           else fill(number, current, false);
           filled.add(current);
           plan(revisit ? later() : soon(15), () => {
@@ -969,7 +961,6 @@ function firstHalf(values: StageValues): StageValues {
 }
 
 interface DemoFile {
-  fieldId: string;
   name: string;
   source: string;
 }
@@ -986,15 +977,12 @@ function stageData(
     case 'intake':
       return {
         values: { [F.contact.id]: demo.contact, [F.items.id]: ITEMS[index % ITEMS.length] ?? '' },
-        files:
-          index % 2 === 0
-            ? [{ fieldId: F.request.id, name: 'Заявка покупателя.docx', source: 'zayavka.docx' }]
-            : [],
+        files: index % 2 === 0 ? [{ name: 'Заявка покупателя.docx', source: 'zayavka.docx' }] : [],
       };
     case 'invoice':
       return {
         values: { [F.invoiceNumber.id]: invoiceNumber, [F.amount.id]: amount[index] ?? 10_000 },
-        files: [{ fieldId: F.invoice.id, name: `Счёт ${invoiceNumber}.pdf`, source: 'schet.pdf' }],
+        files: [{ name: `Счёт ${invoiceNumber}.pdf`, source: 'schet.pdf' }],
       };
     case 'purchase':
       return {
@@ -1002,7 +990,7 @@ function stageData(
           [F.supplier.id]: index % 2 === 0 ? 'ООО «Электрон-Опт»' : 'ООО «ЧипСнаб»',
           [F.expectedOn.id]: isoDate(new Date(when.getTime() + 7 * DAY)),
         },
-        files: [{ fieldId: F.supplierOrder.id, name: 'Заказ поставщику.pdf', source: 'zakaz.pdf' }],
+        files: [{ name: 'Заказ поставщику.pdf', source: 'zakaz.pdf' }],
       };
     case 'arrival':
       return {
@@ -1016,7 +1004,7 @@ function stageData(
           [F.shipping.id]: carrier ? SHIPPING.carrier.id : SHIPPING.pickup.id,
           ...(carrier ? { [F.track.id]: `10${String(48_213_907 + index * 1_117)}` } : {}),
         },
-        files: [{ fieldId: F.upd.id, name: 'УПД.pdf', source: 'upd.pdf' }],
+        files: [{ name: 'УПД.pdf', source: 'upd.pdf' }],
       };
     }
     case 'closing':

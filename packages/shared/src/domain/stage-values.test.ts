@@ -17,7 +17,6 @@ describe('stageValueProblem', () => {
     const select = field('select', { options: [{ id: id(2), label: 'Безнал' }] });
     expect(stageValueProblem(select, id(2))).toBeNull();
     expect(stageValueProblem(select, id(3))).toBe('Такого варианта нет');
-    expect(stageValueProblem(field('file'), ['x'])).not.toBeNull();
   });
 
   it('пустое значение – не ошибка: это черновик', () => {
@@ -27,15 +26,12 @@ describe('stageValueProblem', () => {
 });
 
 describe('обязательные поля', () => {
-  it('флажок – только отмеченный, текст – не из пробелов, файлы – хотя бы один', () => {
-    expect(isFieldFilled(field('checkbox'), { [id(1)]: false }, 0)).toBe(false);
-    expect(isFieldFilled(field('checkbox'), { [id(1)]: true }, 0)).toBe(true);
-    expect(isFieldFilled(field('text'), { [id(1)]: '  ' }, 0)).toBe(false);
-    expect(isFieldFilled(field('number'), { [id(1)]: 0 }, 0)).toBe(true);
-    expect(isFieldFilled(field('file'), {}, 1)).toBe(true);
-    const fields = [field('text'), { ...field('file'), id: id(2) }];
-    expect(missingRequiredFields(fields, { [id(1)]: 'есть' }, new Map()).map((f) => f.id)).toEqual([
-      id(2),
-    ]);
+  it('флажок – только отмеченный, текст – не из пробелов', () => {
+    expect(isFieldFilled(field('checkbox'), { [id(1)]: false })).toBe(false);
+    expect(isFieldFilled(field('checkbox'), { [id(1)]: true })).toBe(true);
+    expect(isFieldFilled(field('text'), { [id(1)]: '  ' })).toBe(false);
+    expect(isFieldFilled(field('number'), { [id(1)]: 0 })).toBe(true);
+    const fields = [field('text'), { ...field('date'), id: id(2) }];
+    expect(missingRequiredFields(fields, { [id(1)]: 'есть' }).map((f) => f.id)).toEqual([id(2)]);
   });
 });
