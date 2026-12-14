@@ -12,8 +12,8 @@ interface PageProps {
   badge?: ReactNode;
   /** Справа от заголовка – главные действия страницы. */
   actions?: ReactNode;
-  /** `narrow` – одна колонка для форм и настроек, `wide` – списки и заказ. */
-  width?: 'narrow' | 'wide';
+  /** `narrow` – одна колонка для форм и настроек, `wide` – списки, `order` – маршрут заказа. */
+  width?: 'narrow' | 'wide' | 'order';
   /** Кнопка «назад» слева от заголовка – у вложенных страниц (сотрудник → список). */
   back?: { to: string; label: string };
   children: ReactNode;
@@ -40,7 +40,11 @@ export function Page({
       <div
         className={cx(
           'mx-auto flex w-full flex-1 flex-col gap-6 px-6 pt-6 pb-12',
-          width === 'narrow' ? 'max-w-[680px]' : 'max-w-[1400px]',
+          width === 'narrow'
+            ? 'max-w-[680px]'
+            : width === 'order'
+              ? 'max-w-[790px]'
+              : 'max-w-[1400px]',
         )}
       >
         <header className="flex min-h-9 flex-wrap items-end justify-between gap-3 pl-1">

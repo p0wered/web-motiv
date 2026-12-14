@@ -13,14 +13,14 @@ import { Button } from '../../components/button.tsx';
 import { Dialog } from '../../components/dialog.tsx';
 import { Radio } from '../../components/radio.tsx';
 import { SaveBar } from '../../components/save-bar.tsx';
-import { SaveStatus, Section } from '../../components/section.tsx';
+import { SaveStatus } from '../../components/section.tsx';
 import { TextArea } from '../../components/textarea.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
-import { formatDateTime, shortName } from '../../lib/format.ts';
+import { shortName } from '../../lib/format.ts';
 import { type Draft, draftChanged, fromDraft, toDraft } from './field-draft.ts';
 import { FieldInput } from './field-input.tsx';
 import { FieldValueText } from './field-value.tsx';
-import { completedBy, nextOptions, stageState } from './sub-order.ts';
+import { nextOptions } from './sub-order.ts';
 
 const VERSION_CONFLICT = 'version_conflict';
 
@@ -31,6 +31,8 @@ interface StagePanelProps {
   users: DirectoryUser[];
   /** Подзаказ ушёл с этапа – карточка переключается на его новое положение. */
   onMoved: () => void;
+  edit: EditState | undefined;
+  onEdit: (edit: EditState | undefined) => void;
 }
 
 /** Исполнители этапа заказа: ответственный – по имени. */
@@ -44,22 +46,35 @@ export function stageExecutorsText(order: Order, stage: OrderStage): string {
   ].join(', ');
 }
 
-function stageMeta(order: Order, sub: SubOrder, stage: OrderStage): string {
-  const executors = stageExecutorsText(order, stage);
-  const state = stageState(sub, stage.id);
-  if (state === 'active') return `Сейчас: ${executors}`;
-  const done = completedBy(sub, stage.id);
-  if (state === 'done' && done) {
-    return `Выполнено: ${done.user?.fullName ?? 'сотрудник'}, ${formatDateTime(done.at)}`;
-  }
-  return `Исполнители: ${executors}`;
+export interface EditState {
+  draft: Draft;
+  base: Draft;
 }
-
-/** Выбранный этап подзаказа: работа на нём (если он сейчас ваш) или просмотр. */
-export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProps) {
+export function StageValuesView({
+  sub,
+  stage,
+  users,
+}: Pick<StagePanelProps, 'sub' | 'stage' | 'users'>) {
   const values = sub.values[stage.id] ?? {};
-  // key в родителе – по подзаказу и этапу: при переходе черновик начинается заново.
-  const [draft, setDraft] = useState<Draft>(() => toDraft(stage.fields, values));
+  return (
+    <dl className="flex flex-col gap-3">
+      {stage.fields.map((field) => (
+        <div key={field.id} className="flex flex-wrap gap-x-6 gap-y-0.5">
+          <dt className="w-32 shrink-0 text-[13px] text-subtle">{field.label}:</dt>
+          <dd className="min-w-0 flex-1 text-sm text-fg">
+            <FieldValueText field={field} value={values[field.id]} users={users} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: StagePanelProps) {
+  const values = sub.values[stage.id] ?? {};
+
+  const base = toDraft(stage.fields, values);
+  const draft = edit?.draft ?? base;
+  const changed = edit && draftChanged(stage.fields, edit.base, values);
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [dialog, setDialog] = useState<'forward' | 'return' | null>(null);
@@ -69,33 +84,34 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
   const refetch = useOrder(order.id).refetch;
 
   const editable = sub.canAct && sub.currentStageId === stage.id;
-  const dirty = editable && draftChanged(stage.fields, draft, values);
+  const dirty = editable && !!edit;
   const serverErrors = {
     ...(isApiError(save.error, 422) ? save.error.fields : {}),
     ...(isApiError(forward.error, 422) ? forward.error.fields : {}),
   };
   const errors = { ...serverErrors, ...clientErrors };
-  const conflict = [save.error, forward.error, back.error].some(
-    (error) => isApiError(error, 409) && error.code === VERSION_CONFLICT,
-  );
+  const conflict =
+    changed ||
+    [save.error, forward.error, back.error].some(
+      (error) => isApiError(error, 409) && error.code === VERSION_CONFLICT,
+    );
   const returnTo = order.stages.find((item) => item.id === sub.returnToStageId);
 
   const missing = missingRequiredFields(stage.fields, values);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (save.isPending) return;
+    if (!editable || !dirty || conflict || save.isPending) return;
     const { values: next, errors: problems } = fromDraft(stage.fields, draft);
     setClientErrors(problems);
     if (Object.keys(problems).length > 0) return;
-    save.mutate(
-      { version: sub.version, values: next },
-      {
-        onSuccess: (updated) => {
-          const fresh = updated.subOrders.find((item) => item.id === sub.id);
-          setDraft(toDraft(stage.fields, fresh?.values[stage.id] ?? {}));
-          setSavedAt(Date.now());
-        },
+    void save.mutateAsync({ version: sub.version, values: next }).then(
+      () => {
+        onEdit(undefined);
+        setSavedAt(Date.now());
+      },
+      () => {
+        /* Ошибку показывает форма через save.error. */
       },
     );
   };
@@ -105,8 +121,7 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
     save.reset();
     forward.reset();
     back.reset();
-    const fresh = (await refetch()).data?.subOrders.find((item) => item.id === sub.id);
-    setDraft(toDraft(stage.fields, fresh?.values[stage.id] ?? {}));
+    if ((await refetch()).isSuccess) onEdit(undefined);
   };
 
   const doneBlocked = dirty
@@ -120,41 +135,75 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
 
   return (
     <form onSubmit={submit} noValidate>
-      <Section
-        title={stage.name}
-        description={stageMeta(order, sub, stage)}
-        aside={
-          editable ? (
-            <div className="flex items-center gap-2">
-              <SaveStatus savedAt={savedAt} pending={save.isPending} />
-              {returnTo && (
-                <Button
-                  icon={Undo2}
-                  disabled={dirty || back.isPending}
-                  title={
-                    dirty ? 'Сначала сохраните изменения' : `Вернуть на этап «${returnTo.name}»`
-                  }
-                  onClick={() => setDialog('return')}
-                >
-                  Вернуть
-                </Button>
-              )}
-              <Button
-                variant="primary"
-                icon={CheckCheck}
-                disabled={doneBlocked !== null || forward.isPending}
-                title={doneBlocked ?? 'Отметить этап выполненным'}
-                onClick={() => setDialog('forward')}
+      <p className="mb-3 text-[13px] text-subtle">
+        Исполнитель · {stageExecutorsText(order, stage)}
+      </p>
+      <div className="flex flex-col gap-4">
+        {stage.description && <p className="text-[13px] text-muted">{stage.description}</p>}
+        {conflict && (
+          <div className="flex flex-wrap items-center gap-3">
+            <Notice tone="error">Заказ уже изменил другой сотрудник.</Notice>
+            <Button onClick={() => void reload()}>Обновить</Button>
+          </div>
+        )}
+        {moveError && <Notice tone="error">{moveError.message}</Notice>}
+        {isApiError(forward.error, 422) && !forward.error.fields.toStageId && (
+          <Notice tone="error">{forward.error.message}</Notice>
+        )}
+
+        {stage.fields.length === 0 && (
+          <p className="text-[13px] text-subtle">
+            {editable ? 'Полей нет – когда этап выполнен, нажмите «Готово».' : 'Полей нет.'}
+          </p>
+        )}
+
+        {editable ? (
+          <fieldset disabled={save.isPending} className="grid min-w-0 gap-3 sm:grid-cols-2">
+            {stage.fields.map((field) => (
+              <div
+                key={field.id}
+                className={
+                  field.type === 'textarea' || stage.fields.length === 1
+                    ? 'sm:col-span-2'
+                    : 'min-w-0'
+                }
               >
-                Готово
-              </Button>
-            </div>
-          ) : undefined
-        }
-        bar={
-          editable ? (
+                <FieldInput
+                  key={field.id}
+                  field={field}
+                  value={draft[field.id] ?? ''}
+                  onChange={(value) => {
+                    setClientErrors((current) =>
+                      Object.fromEntries(
+                        Object.entries(current).filter(([key]) => key !== field.id),
+                      ),
+                    );
+                    const next = { ...draft, [field.id]: value };
+                    onEdit(
+                      Object.keys(next).every((key) => next[key] === base[key])
+                        ? undefined
+                        : {
+                            draft: next,
+                            base: edit?.base ?? base,
+                          },
+                    );
+                  }}
+                  error={errors[field.id]}
+                  users={users}
+                />
+              </div>
+            ))}
+          </fieldset>
+        ) : (
+          <StageValuesView sub={sub} stage={stage} users={users} />
+        )}
+      </div>
+      {editable && (
+        <div className="mt-3 flex flex-col gap-2">
+          {dirty ? (
             <SaveBar
-              open={dirty}
+              open
+              disabled={save.isPending || !!conflict}
               error={
                 Object.keys(errors).length > 0
                   ? 'Проверьте выделенные поля.'
@@ -167,61 +216,38 @@ export function StagePanel({ order, sub, stage, users, onMoved }: StagePanelProp
               onReset={() => {
                 save.reset();
                 setClientErrors({});
-                setDraft(toDraft(stage.fields, values));
+                onEdit(undefined);
               }}
             />
-          ) : undefined
-        }
-      >
-        <div className="flex flex-col gap-4">
-          {stage.description && <p className="text-[13px] text-muted">{stage.description}</p>}
-          {conflict && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Notice tone="error">Заказ уже изменил другой сотрудник.</Notice>
-              <Button onClick={() => void reload()}>Обновить</Button>
+          ) : (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {doneBlocked && <span className="mr-auto text-xs text-subtle">{doneBlocked}</span>}
+              <div className="flex items-center gap-2">
+                <SaveStatus savedAt={savedAt} pending={save.isPending} />
+                {returnTo && (
+                  <Button
+                    icon={Undo2}
+                    disabled={back.isPending || !!conflict}
+                    title={`Вернуть на этап «${returnTo.name}»`}
+                    onClick={() => setDialog('return')}
+                  >
+                    Вернуть
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  icon={CheckCheck}
+                  disabled={doneBlocked !== null || forward.isPending || !!conflict}
+                  title={doneBlocked ?? 'Отметить этап выполненным'}
+                  onClick={() => setDialog('forward')}
+                >
+                  Готово
+                </Button>
+              </div>
             </div>
           )}
-          {moveError && <Notice tone="error">{moveError.message}</Notice>}
-          {isApiError(forward.error, 422) && !forward.error.fields.toStageId && (
-            <Notice tone="error">{forward.error.message}</Notice>
-          )}
-
-          {stage.fields.length === 0 && (
-            <p className="text-[13px] text-subtle">
-              {editable ? 'Полей нет – когда этап выполнен, нажмите «Готово».' : 'Полей нет.'}
-            </p>
-          )}
-
-          {editable ? (
-            stage.fields.map((field) => (
-              <FieldInput
-                key={field.id}
-                field={field}
-                value={draft[field.id] ?? ''}
-                onChange={(value) => {
-                  setClientErrors((current) =>
-                    Object.fromEntries(Object.entries(current).filter(([key]) => key !== field.id)),
-                  );
-                  setDraft((current) => ({ ...current, [field.id]: value }));
-                }}
-                error={errors[field.id]}
-                users={users}
-              />
-            ))
-          ) : (
-            <dl className="flex flex-col gap-3">
-              {stage.fields.map((field) => (
-                <div key={field.id} className="flex flex-wrap gap-x-6 gap-y-0.5">
-                  <dt className="w-32 shrink-0 text-[13px] text-subtle">{field.label}:</dt>
-                  <dd className="min-w-0 flex-1 text-sm text-fg">
-                    <FieldValueText field={field} value={values[field.id]} users={users} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
         </div>
-      </Section>
+      )}
 
       {dialog === 'forward' && (
         <ForwardDialog

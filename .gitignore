@@ -2,8 +2,12 @@ node_modules/
 dist/
 data/
 .env
+.graphifyignore
 *.log
 .DS_Store
 .idea/
 .claude/
+.codex/
 coverage/
+AGENTS.md
+graphify-out/

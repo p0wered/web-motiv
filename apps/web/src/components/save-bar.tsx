@@ -7,6 +7,7 @@ import { CARD, cx } from './ui.tsx';
 interface SaveBarProps {
   /** Есть несохранённые изменения – строка раскрыта. */
   open: boolean;
+  disabled?: boolean;
   error?: string | undefined;
   submitLabel: string;
   icon: LucideIcon;
@@ -26,6 +27,7 @@ interface SaveBarProps {
  */
 export function SaveBar({
   open,
+  disabled,
   error,
   submitLabel,
   icon,
@@ -95,7 +97,7 @@ export function SaveBar({
           </p>
           <Button onClick={onReset}>Отменить</Button>
           {/* Кнопка не меняется во время сохранения – ход показывает надпись над блоком. */}
-          <Button type="submit" variant="primary" icon={icon}>
+          <Button disabled={disabled ?? false} type="submit" variant="primary" icon={icon}>
             {submitLabel}
           </Button>
         </div>

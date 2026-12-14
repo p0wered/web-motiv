@@ -1,18 +1,15 @@
-import type { DirectoryUser, Order, SubOrder } from '@webmotiv/shared';
+import { ChevronDown } from 'lucide-react';
+import type { DirectoryUser, Order } from '@webmotiv/shared';
 import { type ReactNode, useState } from 'react';
 import { isApiError } from '../../api/client.ts';
 import { useCancelOrder, useUpdateOrder } from '../../api/orders.ts';
 import { Button } from '../../components/button.tsx';
 import { Dialog } from '../../components/dialog.tsx';
 import { TextInput } from '../../components/input.tsx';
-import { Section } from '../../components/section.tsx';
 import { Select } from '../../components/select.tsx';
 import { TextArea } from '../../components/textarea.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
 import { formatDateTime, shortName } from '../../lib/format.ts';
-import { SubOrderStateBadge } from './order-status.tsx';
-import { StatusField } from './sub-order-dialogs.tsx';
-import { subOrderKind } from './sub-order.ts';
 
 export function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -23,54 +20,31 @@ export function InfoRow({ label, children }: { label: string; children: ReactNod
   );
 }
 
-/** Шапка заказа и статус выбранного подзаказа; действия – в меню над карточкой. */
-export function OrderInfo({ order, sub }: { order: Order; sub: SubOrder }) {
-  const several = order.subOrders.length > 1;
-  const parent = order.subOrders.find((item) => item.id === sub.parentId);
+export function OrderInfo({ order }: { order: Order }) {
   return (
-    <Section>
-      <dl className="flex flex-col gap-3">
-        <InfoRow label="Покупатель">{order.customer}</InfoRow>
-        <InfoRow label="Номер · системный ID">
-          <span className="tabular">{order.number}</span>
-          <span className="tabular text-subtle"> · {order.systemId ?? 'при запуске'}</span>
-        </InfoRow>
-        {order.comment && (
-          <InfoRow label="Комментарий">
-            <span className="whitespace-pre-wrap">{order.comment}</span>
+    <div className="min-w-0 px-1 text-sm">
+      {order.comment && (
+        <p className="mb-2 whitespace-pre-wrap wrap-anywhere text-muted">
+          <span className="text-subtle">Комментарий покупателя · </span>
+          {order.comment}
+        </p>
+      )}
+      <details className="group">
+        <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-[13px] text-muted hover:text-accent-text">
+          О заказе <ChevronDown size={14} className="group-open:rotate-180" />
+        </summary>
+        <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+          <InfoRow label="Покупатель">{order.customer}</InfoRow>
+          <InfoRow label="Ответственный">{order.responsible.fullName}</InfoRow>
+          <InfoRow label="Схема">{order.template.name}</InfoRow>
+          <InfoRow label="Создан">
+            {formatDateTime(order.createdAt)} · {shortName(order.createdBy.fullName)}
           </InfoRow>
-        )}
-        <InfoRow label="Ответственный">{order.responsible.fullName}</InfoRow>
-        <InfoRow label="Схема">{order.template.name}</InfoRow>
-        <InfoRow label="Создан">
-          {formatDateTime(order.createdAt)} · {shortName(order.createdBy.fullName)}
-        </InfoRow>
-        {order.state !== 'draft' && (
-          <>
-            {several && (
-              <InfoRow label={`Подзаказ ${sub.number}`}>
-                {subOrderKind(order, sub)}
-                {parent && <span className="text-subtle"> · от {parent.number}</span>}
-              </InfoRow>
-            )}
-            {/* У завершённого и отменённого итог – в «Положении», статус ему противоречил бы. */}
-            {sub.state !== 'archived' && (
-              <InfoRow label={several ? `Статус ${sub.number}` : 'Статус'}>
-                <StatusField order={order} sub={sub} />
-              </InfoRow>
-            )}
-            {sub.state !== 'active' && (
-              <InfoRow label="Положение">
-                <SubOrderStateBadge sub={sub} />
-              </InfoRow>
-            )}
-          </>
-        )}
-      </dl>
-    </Section>
+        </dl>
+      </details>
+    </div>
   );
 }
-
 export function HeaderDialog({ order, onClose }: { order: Order; onClose: () => void }) {
   const update = useUpdateOrder(order.id);
   const [form, setForm] = useState({

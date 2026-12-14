@@ -9,24 +9,25 @@ import { ConfirmDialog } from '../../components/dialog.tsx';
 import { Page } from '../../components/page.tsx';
 import { LoadError, Loading } from '../../components/status.tsx';
 import { CARD, cx, Notice } from '../../components/ui.tsx';
-import { statusColorProps } from '../statuses/status-color.ts';
+import { shortName } from '../../lib/format.ts';
+import { Section } from '../../components/section.tsx';
 import { FinanceSection } from './finance-section.tsx';
 import { OrderActions } from './order-actions.tsx';
 import { OrderDocuments } from './order-documents.tsx';
 import { OrderFeed } from './order-history.tsx';
 import { OrderInfo } from './order-info.tsx';
 import { OrderStateBadge } from './order-status.tsx';
-import { StageList } from './stage-list.tsx';
-import { StagePanel } from './stage-panel.tsx';
-import { defaultStageId, shownStatus } from './sub-order.ts';
+import { branchStyle, StageList } from './stage-list.tsx';
+import type { EditState } from './stage-panel.tsx';
+import { subOrderKind } from './sub-order.ts';
 
-/**
- * Карточка заказа (REWORK.md §5.3): переключатель подзаказов; слева – этапы схемы и путь
- * выбранного подзаказа, в центре – этап, финансы и лента, справа – заказ и его документы. Действия – меню в шапке. Выбор подзаказа и этапа хранится в адресе
- * (?sub=, ?stage=); по умолчанию – основной подзаказ на текущем этапе.
- */
 export function OrderPage() {
   const id = Number(useParams().id);
+  return <OrderView key={id} id={id} />;
+}
+
+function OrderView({ id }: { id: number }) {
+  const [edits, setEdits] = useState<Record<number, EditState | undefined>>({});
   const order = useOrder(id);
   const users = useDirectory();
   const [params, setParams] = useSearchParams();
@@ -34,20 +35,34 @@ export function OrderPage() {
   const data = order.data;
   const sub =
     data?.subOrders.find((item) => String(item.id) === params.get('sub')) ?? data?.subOrders[0];
-  const fallbackStage = data && sub ? defaultStageId(data, sub) : null;
-  const stage =
-    data?.stages.find((item) => String(item.id) === params.get('stage')) ??
-    data?.stages.find((item) => item.id === fallbackStage);
 
-  const select = (next: { sub?: number | undefined; stage?: number | undefined }) => {
-    const query: Record<string, string> = {};
-    if (next.sub !== undefined && next.sub !== data?.subOrders[0]?.id) query.sub = String(next.sub);
-    if (next.stage !== undefined) query.stage = String(next.stage);
+  const visit = sub?.moves.at(-1)?.id;
+  const target = Number(params.get('stage'));
+  const last = sub?.moves.findLast((move) => move.toStageId === target);
+  const expanded =
+    params.get('step') ??
+    (target && target !== sub?.currentStageId
+      ? last
+        ? 'visit-' + last.id
+        : 'scheme-' + target
+      : null);
+
+  function select(partId: number, step?: string | null, stageId?: number | null) {
+    const query = new URLSearchParams();
+    if (partId !== data?.subOrders[0]?.id) query.set('sub', String(partId));
+    if (step) query.set('step', step);
+    if (stageId) query.set('stage', String(stageId));
     setParams(query, { replace: true });
-  };
-
+  }
   return (
     <Page
+      width="order"
+      description={
+        data &&
+        [data.customer, shortName(data.responsible.fullName), data.systemId]
+          .filter(Boolean)
+          .join(' · ')
+      }
       title={data ? `Заказ ${data.number}` : 'Заказ'}
       badge={data && data.state !== 'active' && <OrderStateBadge state={data.state} />}
       back={{ to: data?.state === 'draft' ? '/orders?view=drafts' : '/orders', label: 'Заказы' }}
@@ -58,111 +73,81 @@ export function OrderPage() {
             order={data}
             sub={sub}
             users={users.data ?? []}
-            onSubCreated={(subId) => select({ sub: subId })}
+            onSubCreated={(subId) => select(subId)}
           />
         )
       }
     >
       {order.isPending && <Loading />}
       {order.isError && <LoadError error={order.error} onRetry={() => void order.refetch()} />}
-      {data && data.state === 'draft' && <DraftPanel order={data} />}
-      {data && data.subOrders.length > 1 && sub && (
-        <SubOrderTabs
-          order={data}
-          selectedId={sub.id}
-          onSelect={(subId) => select({ sub: subId })}
-        />
-      )}
+
       {data && sub && (
-        <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_320px]">
-          {/* Прилипает только в три колонки: в две под ним идёт заказ во всю ширину. */}
-          <div className="xl:sticky xl:top-6">
-            <StageList
-              order={data}
-              sub={sub}
-              selectedId={stage?.id ?? null}
-              onSelect={(stageId) =>
-                select({ sub: sub.id, stage: stageId === fallbackStage ? undefined : stageId })
-              }
-            />
-          </div>
-          <div className="flex min-w-0 flex-col gap-6">
-            {stage && (
-              <StagePanel
-                key={`${sub.id}-${stage.id}`}
-                order={data}
-                sub={sub}
-                stage={stage}
-                users={users.data ?? []}
-                onMoved={() => select({ sub: sub.id })}
-              />
-            )}
-            {data.state !== 'draft' && <FinanceSection order={data} />}
-            <OrderFeed order={data} />
-          </div>
-          {/* Как этапы: прилипает только в три колонки. */}
-          <div className="flex min-w-0 flex-col gap-6 lg:col-span-2 xl:sticky xl:top-6 xl:col-span-1">
-            <OrderInfo order={data} sub={sub} />
-            <OrderDocuments key={data.id} order={data} />
-          </div>
-        </div>
+        <>
+          <OrderInfo order={data} />
+          {data.state === 'draft' && <DraftPanel order={data} />}
+          {data.subOrders.length > 1 && (
+            <Section
+              title="Подзаказы"
+              aside={<span className="text-xs text-subtle">{data.subOrders.length}</span>}
+            >
+              <div
+                role="group"
+                aria-label="Подзаказы"
+                className="grid gap-1.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))]"
+              >
+                {data.subOrders.map((item) => {
+                  const active = item === sub;
+                  const dirty = edits[item.moves.at(-1)?.id ?? -1];
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => select(item.id)}
+                      style={branchStyle(data, item)}
+                      className={cx(
+                        'flex cursor-pointer flex-col gap-1 rounded-xl px-3 py-2.5 text-left text-sm',
+                        active
+                          ? 'bg-[color-mix(in_srgb,var(--branch)_10%,var(--surface))] ring-1 ring-inset ring-[color-mix(in_srgb,var(--branch)_35%,transparent)]'
+                          : 'hover:bg-row-hover',
+                      )}
+                    >
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span aria-hidden className="size-2 rounded-full bg-(--branch)" />
+                        <span className="tabular font-semibold">{item.number}</span>
+                        <span className="text-xs text-subtle">{subOrderKind(data, item)}</span>
+                      </span>
+                      <span className="text-[13px] wrap-anywhere text-muted">
+                        {placeOf(data, item)}
+                      </span>
+                      {dirty && <span className="text-xs text-accent-text">Не сохранено</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </Section>
+          )}
+          <StageList
+            order={data}
+            sub={sub}
+            users={users.data ?? []}
+            expanded={expanded}
+            onExpand={(step, stageId) => select(sub.id, step, stageId)}
+            onSelect={select}
+            edit={visit !== undefined ? edits[visit] : undefined}
+            onEdit={(edit) => {
+              if (visit !== undefined)
+                setEdits((prev) =>
+                  prev[visit] === edits[visit] ? { ...prev, [visit]: edit } : prev,
+                );
+            }}
+          />
+          <OrderDocuments order={data} />
+          {data.state !== 'draft' && <FinanceSection order={data} />}
+          <OrderFeed order={data} />
+        </>
       )}
     </Page>
-  );
-}
-
-/** Подзаказы заказа: полоска статуса (как в списке заказов), номер и где он сейчас. */
-function SubOrderTabs({
-  order,
-  selectedId,
-  onSelect,
-}: {
-  order: Order;
-  selectedId: number;
-  onSelect: (subId: number) => void;
-}) {
-  return (
-    <div role="tablist" aria-label="Подзаказы" className={cx(CARD, 'flex flex-wrap gap-1 p-2')}>
-      {order.subOrders.map((item) => {
-        // Как в списке заказов: у завершённого и отменённого статуса нет – полоска серая.
-        const status = shownStatus(item);
-        return (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={item.id === selectedId}
-            onClick={() => onSelect(item.id)}
-            className={cx(
-              'flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg pl-1 pr-3 py-1.5 text-left transition-colors duration-100',
-              item.id === selectedId ? 'bg-row-hover' : 'hover:bg-row-hover',
-            )}
-          >
-            <span
-              aria-hidden
-              {...(status && statusColorProps(status.color))}
-              className={cx(
-                'w-[3px] shrink-0 self-stretch rounded-full',
-                status ? 'bg-(--st-dot)' : 'bg-line-strong',
-              )}
-            />
-            <span className="min-w-0">
-              <span
-                className={cx(
-                  'tabular block text-sm',
-                  item.id === selectedId ? 'font-medium text-fg' : 'text-muted',
-                )}
-              >
-                {item.number}
-              </span>
-              <span className="block max-w-48 truncate text-xs text-subtle">
-                {placeOf(order, item)}
-              </span>
-            </span>
-          </button>
-        );
-      })}
-    </div>
   );
 }
 

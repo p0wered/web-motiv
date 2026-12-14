@@ -1,0 +1,177 @@
+/* Каждый вложенный сегмент рисует свою ось. После развилки ось родителя
+   продолжается нейтральной линией до конца видимого маршрута. */
+.route-segment {
+  --axis: 11px;
+  --indent: 32px;
+  position: relative;
+  min-width: 0;
+}
+.route-row,
+.route-label,
+.route-links,
+.route-child {
+  position: relative;
+}
+.route-row::before,
+.route-child::before {
+  content: '';
+  position: absolute;
+  left: var(--axis);
+  inset-block: 0;
+  border-left: 2px solid color-mix(in srgb, var(--branch) 50%, transparent);
+  pointer-events: none;
+}
+.route-segment:not(.route-child > .route-segment) > .route-visit:first-child > .route-row::before,
+.route-label + .route-visit > .route-row::before {
+  top: 20px;
+}
+.route-visit:last-child > .route-row::before {
+  bottom: calc(100% - 20px);
+}
+.route-row.current::before {
+  bottom: calc(100% - 20px);
+}
+.route-row.current::after {
+  content: '';
+  position: absolute;
+  top: 28px;
+  bottom: 0;
+  left: var(--axis);
+  border-left: 2px dashed var(--line-strong);
+}
+.route-row.future::before {
+  border-left: 2px dashed var(--line-strong);
+}
+.route-row.future:last-child::before {
+  bottom: calc(100% - 20px);
+}
+.route-heading,
+.route-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 6px 6px var(--indent);
+  min-height: 40px;
+  text-align: left;
+  width: 100%;
+  border-radius: 8px;
+  color: var(--muted);
+}
+button.route-heading:hover {
+  background: var(--row-hover);
+  color: var(--fg);
+  cursor: pointer;
+}
+.route-pin {
+  position: absolute;
+  left: 4px;
+  top: 12px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--branch);
+  color: white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.current .route-pin,
+.future .route-pin {
+  background: var(--surface);
+  border: 5px solid var(--branch);
+}
+.current .route-pin {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--branch) 12%, var(--surface));
+}
+.future .route-pin {
+  transform: scale(0.75);
+  border: 2px solid var(--line-strong);
+}
+.future .route-heading {
+  color: var(--subtle);
+}
+.route-body {
+  padding: 0 6px 0 var(--indent);
+  overflow-wrap: anywhere;
+}
+.current .route-body {
+  padding-bottom: 16px;
+}
+.route-child {
+  padding-left: var(--indent);
+}
+.route-child::before {
+  border-color: var(--line-strong);
+  border-radius: 2px;
+}
+.route-label {
+  font-size: 13px;
+  color: color-mix(in srgb, var(--branch) 80%, var(--fg));
+  font-weight: 550;
+  padding-left: 5px;
+  min-height: 28px;
+}
+.route-label.fork {
+  padding-left: var(--indent);
+  min-height: 42px;
+}
+.route-label.fork > svg {
+  width: 36px;
+  height: 42px;
+  position: absolute;
+  left: -21px;
+  top: 0;
+  color: var(--branch);
+}
+.route-label button,
+.route-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.route-label button:disabled {
+  cursor: default;
+}
+.route-label button:enabled:hover {
+  text-decoration: underline;
+}
+.route-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 3px 4px 10px var(--indent);
+}
+.current > .route-links::before {
+  content: '';
+  position: absolute;
+  left: var(--axis);
+  top: -12px;
+  height: 29px;
+  border-left: 2px solid var(--branch);
+  background: var(--surface);
+}
+.route-links::after {
+  content: '';
+  position: absolute;
+  left: var(--axis);
+  top: 0;
+  width: 16px;
+  height: 17px;
+  border-bottom: 2px solid color-mix(in srgb, var(--branch) 50%, transparent);
+  border-radius: 0 0 0 8px;
+}
+.route-links button {
+  color: color-mix(in srgb, var(--branch) 76%, var(--fg));
+  background: color-mix(in srgb, var(--branch) 9%, var(--surface));
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 9px;
+  border-radius: 8px;
+}
+.route-links button:hover {
+  background: color-mix(in srgb, var(--branch) 16%, var(--surface));
+}

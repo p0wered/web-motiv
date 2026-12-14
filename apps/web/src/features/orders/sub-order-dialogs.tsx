@@ -32,7 +32,7 @@ export function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
   );
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-2">
+      <div className="relative flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Select
             id={`status-${sub.id}`}
@@ -51,7 +51,9 @@ export function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
             className="h-9! pt-0! text-[13px]"
           />
         </div>
-        <SaveStatus savedAt={savedAt} pending={setStatus.isPending} />
+        <div className="absolute right-full mr-3 max-sm:sr-only">
+          <SaveStatus savedAt={savedAt} pending={setStatus.isPending} />
+        </div>
       </div>
       {setStatus.isError && <Notice tone="error">{setStatus.error.message}</Notice>}
     </div>
