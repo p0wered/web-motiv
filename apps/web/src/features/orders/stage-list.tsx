@@ -171,8 +171,8 @@ export function StageList({
         {open && (
           <div className="mb-3 flex flex-col gap-2 rounded-lg bg-sunken p-3 text-[13px] text-muted">
             {move && <Transition move={move} />}
-            {move?.actor && <p>На этап перевёл · {move.actor.fullName}</p>}
-            <p>Исполнитель · {stageExecutorsText(order, stage)}</p>
+            {move?.actor && <p>На этап перевёл: {move.actor.fullName}</p>}
+            <p>Исполнитель: {stageExecutorsText(order, stage)}</p>
             {stage.description && <p>{stage.description}</p>}
             {stage.fields.length > 0 && (
               <>
@@ -293,7 +293,7 @@ export function StageList({
                 name={
                   options.length === 1 && options[0]?.id === null
                     ? 'Архив'
-                    : 'Дальше · ' + options.map((option) => option.name).join(' или ')
+                    : 'Дальше: ' + options.map((option) => option.name).join(' или ')
                 }
                 kind="future"
               />

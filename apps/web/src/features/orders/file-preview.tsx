@@ -4,8 +4,10 @@ import { lazy, Suspense } from 'react';
 import { fileUrl } from '../../api/orders.ts';
 import { Button, buttonClasses } from '../../components/button.tsx';
 import { Dialog } from '../../components/dialog.tsx';
+import { Select } from '../../components/select.tsx';
+import { Field } from '../../components/ui.tsx';
 import { Loading } from '../../components/status.tsx';
-import { formatFileSize } from '../../lib/format.ts';
+import { formatDateTime, formatFileSize } from '../../lib/format.ts';
 
 const DocxView = lazy(() =>
   import('./docx-view.tsx').then((module) => ({ default: module.DocxView })),
@@ -22,7 +24,15 @@ export function previewKind(file: OrderFile): PreviewKind {
 }
 
 /** Просмотр документа во весь экран; DOC и таблицы браузер не покажет – их только скачать. */
-export function FilePreview({ file, onClose }: { file: OrderFile | null; onClose: () => void }) {
+export function FilePreview({
+  file,
+  onClose,
+  versionPicker,
+}: {
+  file: OrderFile | null;
+  onClose: () => void;
+  versionPicker?: { versions: OrderFile[]; onSelect: (file: OrderFile) => void } | undefined;
+}) {
   const kind = file ? previewKind(file) : null;
   return (
     <Dialog
@@ -31,6 +41,29 @@ export function FilePreview({ file, onClose }: { file: OrderFile | null; onClose
       size="lg"
       title={file?.name ?? ''}
       description={file ? formatFileSize(file.size) : undefined}
+      headerAside={
+        file &&
+        versionPicker && (
+          <div className="ml-auto w-72 max-w-full">
+            <Field label="Версия документа">
+              {({ id }) => (
+                <Select
+                  id={id}
+                  value={String(file.id)}
+                  options={versionPicker.versions.map((item) => ({
+                    value: String(item.id),
+                    label: `№${item.version} · ${formatDateTime(item.uploadedAt)}`,
+                  }))}
+                  onChange={(id) => {
+                    const selected = versionPicker.versions.find((item) => String(item.id) === id);
+                    if (selected) versionPicker.onSelect(selected);
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+        )
+      }
       actions={
         <>
           {file && (
@@ -45,7 +78,7 @@ export function FilePreview({ file, onClose }: { file: OrderFile | null; onClose
         </>
       }
     >
-      <div className="min-h-0 flex-1">
+      <div key={file?.id} className="min-h-0 flex-1">
         {file && kind === 'pdf' && (
           <iframe
             title={file.name}

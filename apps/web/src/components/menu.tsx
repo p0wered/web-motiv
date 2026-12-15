@@ -21,6 +21,7 @@ interface MenuButtonProps {
   variant?: 'secondary' | 'outline' | 'ghost';
   rounded?: ButtonRounded;
   square?: boolean;
+  fitContent?: boolean;
 }
 
 /** Кнопка с выпадающим меню (WAI-ARIA «menu button»): стрелки, Home/End, Esc. */
@@ -32,6 +33,7 @@ export function MenuButton({
   variant = 'secondary',
   rounded,
   square = false,
+  fitContent = false,
 }: MenuButtonProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -112,7 +114,11 @@ export function MenuButton({
         aria-label={menuLabel}
         inert={!open}
         onKeyDown={onMenuKeyDown}
-        className={cx(popoverSurface(open), 'w-72', popoverPosition(placement, align))}
+        className={cx(
+          popoverSurface(open),
+          fitContent ? 'w-max max-w-[calc(100vw-2rem)]' : 'w-72',
+          popoverPosition(placement, align),
+        )}
       >
         {items.map(({ id, label: itemLabel, description, icon: ItemIcon, onSelect }) => (
           <button

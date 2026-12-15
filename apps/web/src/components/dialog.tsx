@@ -7,6 +7,7 @@ interface DialogProps {
   onClose: () => void;
   title: string;
   description?: ReactNode;
+  headerAside?: ReactNode;
   children?: ReactNode;
   /**
    * Кнопки внизу: сначала основная (действие), потом «Отмена». Делят строку поровну;
@@ -29,6 +30,7 @@ export function Dialog({
   onClose,
   title,
   description,
+  headerAside,
   children,
   actions,
   size = 'md',
@@ -40,12 +42,14 @@ export function Dialog({
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      // В предпросмотре оставляем начальный фокус на самом окне.
+      dialog.toggleAttribute('autofocus', size === 'lg');
       dialog.showModal();
       // showModal ставит фокус на первый элемент; поле с data-autofocus важнее (сумма, а не вид).
       dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     }
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, size]);
 
   return (
     <dialog
@@ -73,13 +77,21 @@ export function Dialog({
       )}
     >
       <div className={cx('flex flex-col gap-4 p-5', size === 'lg' && 'h-full')}>
-        <div className="flex flex-col gap-1.5">
-          <h2 id={titleId} className="text-[15px] font-semibold tracking-[-0.01em]">
-            {title}
-          </h2>
-          {description && (
-            <div className="text-[13px] leading-relaxed text-muted">{description}</div>
-          )}
+        <div className={headerAside ? 'flex flex-wrap items-start gap-3' : undefined}>
+          <div
+            className={cx(
+              'flex flex-col gap-1.5',
+              Boolean(headerAside) && 'min-w-0 flex-[1_1_14rem] wrap-anywhere',
+            )}
+          >
+            <h2 id={titleId} className="text-[15px] font-semibold tracking-[-0.01em]">
+              {title}
+            </h2>
+            {description && (
+              <div className="text-[13px] leading-relaxed text-muted">{description}</div>
+            )}
+          </div>
+          {headerAside}
         </div>
         {children}
         {size === 'lg' ? (

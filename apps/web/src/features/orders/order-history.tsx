@@ -90,11 +90,12 @@ type Filter = 'all' | 'comments';
  * Лента заказа: события и комментарии вперемешку, от новых к старым. Просмотры файлов – тоже
  * здесь, приглушённо; о комментариях журнал помнит отдельно – в ленте они только раз.
  */
-const FEED_PAGE = 15;
+const INITIAL_FEED_LIMIT = 8;
+const FEED_PAGE = 30;
 
 export function OrderFeed({ order }: { order: Order }) {
   const [filter, setFilter] = useState<Filter>('all');
-  const [limit, setLimit] = useState(FEED_PAGE);
+  const [limit, setLimit] = useState(INITIAL_FEED_LIMIT);
   const canComment = order.state !== 'draft' || order.canStart;
   const subNumber = (id: number | null) =>
     order.subOrders.length > 1 ? order.subOrders.find((sub) => sub.id === id)?.number : undefined;
@@ -122,7 +123,7 @@ export function OrderFeed({ order }: { order: Order }) {
           onChange={setFilter}
           segments={[
             { value: 'all', label: 'Всё' },
-            { value: 'comments', label: 'Комментарии', count: order.comments.length },
+            { value: 'comments', label: 'Комментарии' },
           ]}
         />
       }
@@ -169,7 +170,7 @@ export function OrderFeed({ order }: { order: Order }) {
         {items.length > limit && (
           <Button
             variant="text"
-            onClick={() => setLimit(limit + FEED_PAGE * 2)}
+            onClick={() => setLimit(limit + FEED_PAGE)}
             // Как «Оплаты и отгрузки» в финансах: серая, по центру. «!» – cx не сливает классы.
             className="self-center text-[13px] text-subtle! hover:text-fg!"
           >

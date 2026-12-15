@@ -1,5 +1,5 @@
 import { FILE_ACCEPT, type Order, type OrderFile } from '@webmotiv/shared';
-import { ChevronRight, Ellipsis, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
+import { Ellipsis, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useDeleteFile, useUploadOrderFile, useUploadVersion } from '../../api/orders.ts';
 import { Button } from '../../components/button.tsx';
@@ -16,6 +16,7 @@ export function OrderDocuments({ order }: { order: Order }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<OrderFile | null>(null);
   const documents = documentsOf(order.files);
+  const versions = documents.find((doc) => doc.documentId === preview?.documentId)?.versions;
 
   return (
     <Section
@@ -66,7 +67,13 @@ export function OrderDocuments({ order }: { order: Order }) {
         )}
         {upload.isError && <Notice tone="error">{upload.error.message}</Notice>}
       </div>
-      <FilePreview file={preview} onClose={() => setPreview(null)} />
+      <FilePreview
+        file={preview}
+        onClose={() => setPreview(null)}
+        versionPicker={
+          versions && versions.length > 1 ? { versions, onSelect: setPreview } : undefined
+        }
+      />
     </Section>
   );
 }
@@ -89,11 +96,13 @@ function OrderDocument({
     <div className="flex flex-col gap-1.5">
       <DocumentFile
         file={latest}
+        versionCount={versions.length}
         onPreview={onPreview}
         actions={
           editable &&
           !upload.isPending && (
             <MenuButton
+              fitContent
               square
               variant="ghost"
               label={
@@ -134,25 +143,6 @@ function OrderDocument({
             if (file) upload.mutate(file);
           }}
         />
-      )}
-      {versions.length > 1 && (
-        <details className="group/versions px-1 text-xs text-subtle">
-          <summary className="flex cursor-pointer list-none items-center gap-1">
-            <ChevronRight
-              aria-hidden
-              size={13}
-              className="inline-arrow group-open/versions:rotate-90"
-            />
-            Предыдущие версии
-          </summary>
-          <ul className="mt-1 flex flex-col gap-1">
-            {versions.slice(1).map((file) => (
-              <li key={file.id}>
-                <DocumentFile file={file} showVersion onPreview={onPreview} />
-              </li>
-            ))}
-          </ul>
-        </details>
       )}
       {upload.isPending && (
         <p className="text-xs text-subtle" role="status">

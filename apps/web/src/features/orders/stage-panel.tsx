@@ -5,14 +5,12 @@ import {
   type OrderStage,
   type SubOrder,
 } from '@webmotiv/shared';
-import { CheckCheck, Save, Undo2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { isApiError } from '../../api/client.ts';
 import { useForward, useOrder, useReturn, useSaveStage } from '../../api/orders.ts';
 import { Button } from '../../components/button.tsx';
 import { Dialog } from '../../components/dialog.tsx';
 import { Radio } from '../../components/radio.tsx';
-import { SaveBar } from '../../components/save-bar.tsx';
 import { SaveStatus } from '../../components/section.tsx';
 import { TextArea } from '../../components/textarea.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
@@ -124,11 +122,13 @@ export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: 
     if ((await refetch()).isSuccess) onEdit(undefined);
   };
 
-  const doneBlocked = dirty
-    ? 'Сначала сохраните изменения'
-    : missing.length > 0
-      ? `Заполните: ${missing.map((field) => field.label).join(', ')}`
-      : null;
+  const doneBlocked = missing.length
+    ? `Заполните: ${missing.map((field) => field.label).join(', ')}`
+    : null;
+  const saveError =
+    Object.keys(errors).length > 0
+      ? 'Проверьте выделенные поля.'
+      : !conflict && save.error?.message;
   const moveError = [forward.error, back.error].find(
     (error) => error && !isApiError(error, 422) && !conflict,
   );
@@ -137,105 +137,116 @@ export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: 
     <form
       onSubmit={submit}
       noValidate
-      className={editable ? undefined : 'route-preview rounded-lg bg-sunken p-3'}
+      className={
+        editable
+          ? '@container/stage flex flex-col gap-3'
+          : 'route-preview flex flex-col gap-4 rounded-lg bg-sunken p-3'
+      }
     >
-      <p className="mb-3 text-[13px] text-subtle">
-        Исполнитель · {stageExecutorsText(order, stage)}
-      </p>
-      <div className="flex flex-col gap-4">
-        {stage.description && <p className="text-[13px] text-muted">{stage.description}</p>}
-        {conflict && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Notice tone="error">Заказ уже изменил другой сотрудник.</Notice>
-            <Button onClick={() => void reload()}>Обновить</Button>
-          </div>
-        )}
-        {moveError && <Notice tone="error">{moveError.message}</Notice>}
-        {isApiError(forward.error, 422) && !forward.error.fields.toStageId && (
-          <Notice tone="error">{forward.error.message}</Notice>
-        )}
-
-        {stage.fields.length === 0 && (
-          <p className="text-[13px] text-subtle">
-            {editable ? 'Полей нет – когда этап выполнен, нажмите «Готово».' : 'Полей нет.'}
-          </p>
-        )}
-
-        {editable ? (
-          <fieldset disabled={save.isPending} className="grid min-w-0 gap-3 sm:grid-cols-2">
-            {stage.fields.map((field) => (
-              <div
-                key={field.id}
-                className={
-                  field.type === 'textarea' || stage.fields.length === 1
-                    ? 'sm:col-span-2'
-                    : 'min-w-0'
-                }
-              >
-                <FieldInput
-                  key={field.id}
-                  field={field}
-                  value={draft[field.id] ?? ''}
-                  onChange={(value) => {
-                    setClientErrors((current) =>
-                      Object.fromEntries(
-                        Object.entries(current).filter(([key]) => key !== field.id),
-                      ),
-                    );
-                    const next = { ...draft, [field.id]: value };
-                    onEdit(
-                      Object.keys(next).every((key) => next[key] === base[key])
-                        ? undefined
-                        : {
-                            draft: next,
-                            base: edit?.base ?? base,
-                          },
-                    );
-                  }}
-                  error={errors[field.id]}
-                  users={users}
-                />
-              </div>
-            ))}
-          </fieldset>
-        ) : (
-          stage.fields.length > 0 && (
-            <>
-              <hr className="border-line" />
-              <StageValuesView sub={sub} stage={stage} users={users} />
-            </>
-          )
-        )}
+      <div
+        className={
+          editable
+            ? 'flex flex-col gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] text-muted'
+            : 'flex flex-col gap-3 text-[13px] text-muted'
+        }
+      >
+        <p>Исполнитель: {stageExecutorsText(order, stage)}</p>
+        {stage.description && <p>{stage.description}</p>}
       </div>
-      {editable && (
-        <div className="mt-3 flex flex-col gap-2">
-          {dirty ? (
-            <SaveBar
-              open
-              disabled={save.isPending || !!conflict}
-              error={
-                Object.keys(errors).length > 0
-                  ? 'Проверьте выделенные поля.'
-                  : save.error && !conflict
-                    ? save.error.message
-                    : undefined
+      {conflict && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Notice tone="error">Заказ уже изменил другой сотрудник.</Notice>
+          <Button onClick={() => void reload()}>Обновить</Button>
+        </div>
+      )}
+      {moveError && <Notice tone="error">{moveError.message}</Notice>}
+      {isApiError(forward.error, 422) && !forward.error.fields.toStageId && (
+        <Notice tone="error">{forward.error.message}</Notice>
+      )}
+
+      {stage.fields.length === 0 ? (
+        <p className="text-[13px] text-subtle">
+          {editable ? 'Полей нет – когда этап выполнен, нажмите «Готово».' : 'Полей нет.'}
+        </p>
+      ) : editable ? (
+        <fieldset
+          disabled={save.isPending}
+          className="grid min-w-0 gap-3 @[29rem]/stage:grid-cols-2"
+        >
+          {stage.fields.map((field) => (
+            <div
+              key={field.id}
+              className={
+                field.type === 'textarea' || stage.fields.length === 1
+                  ? '@[29rem]/stage:col-span-2'
+                  : 'min-w-0'
               }
-              submitLabel="Сохранить"
-              icon={Save}
-              onReset={() => {
-                save.reset();
-                setClientErrors({});
-                onEdit(undefined);
-              }}
-            />
-          ) : (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {doneBlocked && <span className="mr-auto text-xs text-subtle">{doneBlocked}</span>}
-              <div className="flex items-center gap-2">
-                <SaveStatus savedAt={savedAt} pending={save.isPending} />
+            >
+              <FieldInput
+                key={field.id}
+                field={field}
+                value={draft[field.id] ?? ''}
+                onChange={(value) => {
+                  setClientErrors((current) =>
+                    Object.fromEntries(Object.entries(current).filter(([key]) => key !== field.id)),
+                  );
+                  const next = { ...draft, [field.id]: value };
+                  onEdit(
+                    Object.keys(next).every((key) => next[key] === base[key])
+                      ? undefined
+                      : {
+                          draft: next,
+                          base: edit?.base ?? base,
+                        },
+                  );
+                }}
+                error={errors[field.id]}
+                users={users}
+              />
+            </div>
+          ))}
+        </fieldset>
+      ) : (
+        <>
+          <hr className="border-line" />
+          <StageValuesView sub={sub} stage={stage} users={users} />
+        </>
+      )}
+      {editable && (
+        <>
+          {dirty && saveError && <Notice tone="error">{saveError}</Notice>}
+          <div className="mt-2 grid grid-cols-2 items-center gap-3 @[29rem]/stage:grid-cols-4">
+            {dirty ? (
+              <>
+                <Button type="submit" variant="primary" disabled={save.isPending || !!conflict}>
+                  Сохранить
+                </Button>
+                <Button
+                  disabled={save.isPending}
+                  onClick={() => {
+                    save.reset();
+                    setClientErrors({});
+                    onEdit(undefined);
+                  }}
+                >
+                  Отменить
+                </Button>
+              </>
+            ) : (
+              <>
+                <span title={doneBlocked ?? 'Отметить этап выполненным'}>
+                  <Button
+                    className="w-full"
+                    variant="primary"
+                    disabled={!!doneBlocked || forward.isPending || !!conflict}
+                    onClick={() => setDialog('forward')}
+                  >
+                    Готово
+                    {doneBlocked && <span className="sr-only">. {doneBlocked}</span>}
+                  </Button>
+                </span>
                 {returnTo && (
                   <Button
-                    icon={Undo2}
                     disabled={back.isPending || !!conflict}
                     title={`Вернуть на этап «${returnTo.name}»`}
                     onClick={() => setDialog('return')}
@@ -243,19 +254,15 @@ export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: 
                     Вернуть
                   </Button>
                 )}
-                <Button
-                  variant="primary"
-                  icon={CheckCheck}
-                  disabled={doneBlocked !== null || forward.isPending || !!conflict}
-                  title={doneBlocked ?? 'Отметить этап выполненным'}
-                  onClick={() => setDialog('forward')}
-                >
-                  Готово
-                </Button>
+              </>
+            )}
+            {((!dirty && savedAt !== null) || save.isPending) && (
+              <div className="col-span-2">
+                <SaveStatus savedAt={savedAt} pending={save.isPending} />
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </>
       )}
 
       {dialog === 'forward' && (
