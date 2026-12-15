@@ -1,5 +1,5 @@
 import { FILE_ACCEPT, type Order, type OrderFile } from '@webmotiv/shared';
-import { Ellipsis, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
+import { ChevronRight, Ellipsis, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useDeleteFile, useUploadOrderFile, useUploadVersion } from '../../api/orders.ts';
 import { Button } from '../../components/button.tsx';
@@ -36,6 +36,7 @@ export function OrderDocuments({ order }: { order: Order }) {
               }}
             />
             <Button
+              variant="text"
               icon={upload.isPending ? Loader2 : Paperclip}
               disabled={upload.isPending}
               className={upload.isPending ? '[&_svg]:animate-spin' : undefined}
@@ -93,6 +94,7 @@ function OrderDocument({
           editable &&
           !upload.isPending && (
             <MenuButton
+              square
               variant="ghost"
               label={
                 <>
@@ -134,8 +136,15 @@ function OrderDocument({
         />
       )}
       {versions.length > 1 && (
-        <details className="px-1 text-xs text-subtle">
-          <summary className="cursor-pointer">Предыдущие версии</summary>
+        <details className="group/versions px-1 text-xs text-subtle">
+          <summary className="flex cursor-pointer list-none items-center gap-1">
+            <ChevronRight
+              aria-hidden
+              size={13}
+              className="inline-arrow group-open/versions:rotate-90"
+            />
+            Предыдущие версии
+          </summary>
           <ul className="mt-1 flex flex-col gap-1">
             {versions.slice(1).map((file) => (
               <li key={file.id}>

@@ -31,7 +31,7 @@ export function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
     (status) => !status.system && (!status.archived || status.id === sub.status?.id),
   );
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex max-w-full flex-col gap-1.5">
       <div className="relative flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Select
@@ -48,7 +48,7 @@ export function StatusField({ order, sub }: { order: Order; sub: SubOrder }) {
                 { onSuccess: () => setSavedAt(Date.now()) },
               )
             }
-            className="h-9! pt-0! text-[13px]"
+            variant="text"
           />
         </div>
         <div className="absolute right-full mr-3 max-sm:sr-only">

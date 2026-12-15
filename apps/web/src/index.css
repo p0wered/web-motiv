@@ -4,6 +4,12 @@
 /* Тёмная тема – класс .dark на <html> (ставит public/theme-init.js до отрисовки). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* У Inter центр строчных букв чуть ниже середины строки. Смещаем только
+   стрелки рядом с текстом, независимо от угла их поворота. */
+@utility inline-arrow {
+  translate: 0 1px;
+}
+
 /* Сайдбар сжат до иконок – атрибут data-rail на <aside> (см. app/sidebar.ts). */
 @custom-variant rail (&:where([data-rail], [data-rail] *));
 

@@ -1,4 +1,3 @@
-import { ChevronDown } from 'lucide-react';
 import type { DirectoryUser, Order } from '@webmotiv/shared';
 import { type ReactNode, useState } from 'react';
 import { isApiError } from '../../api/client.ts';
@@ -6,6 +5,7 @@ import { useCancelOrder, useUpdateOrder } from '../../api/orders.ts';
 import { Button } from '../../components/button.tsx';
 import { Dialog } from '../../components/dialog.tsx';
 import { TextInput } from '../../components/input.tsx';
+import { Section } from '../../components/section.tsx';
 import { Select } from '../../components/select.tsx';
 import { TextArea } from '../../components/textarea.tsx';
 import { Field, Notice } from '../../components/ui.tsx';
@@ -22,29 +22,28 @@ export function InfoRow({ label, children }: { label: string; children: ReactNod
 
 export function OrderInfo({ order }: { order: Order }) {
   return (
-    <div className="min-w-0 px-1 text-sm">
-      {order.comment && (
-        <p className="mb-2 whitespace-pre-wrap wrap-anywhere text-muted">
-          <span className="text-subtle">Комментарий покупателя · </span>
-          {order.comment}
-        </p>
-      )}
-      <details className="group">
-        <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-[13px] text-muted hover:text-accent-text">
-          О заказе <ChevronDown size={14} className="group-open:rotate-180" />
-        </summary>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-          <InfoRow label="Покупатель">{order.customer}</InfoRow>
-          <InfoRow label="Ответственный">{order.responsible.fullName}</InfoRow>
-          <InfoRow label="Схема">{order.template.name}</InfoRow>
-          <InfoRow label="Создан">
-            {formatDateTime(order.createdAt)} · {shortName(order.createdBy.fullName)}
+    <Section>
+      <dl className="flex flex-col gap-3 wrap-anywhere">
+        <InfoRow label="Покупатель">{order.customer}</InfoRow>
+        <InfoRow label="Номер · системный ID">
+          <span className="tabular">{order.number}</span>
+          <span className="tabular text-subtle"> · {order.systemId ?? 'при запуске'}</span>
+        </InfoRow>
+        <InfoRow label="Ответственный">{order.responsible.fullName}</InfoRow>
+        <InfoRow label="Схема">{order.template.name}</InfoRow>
+        <InfoRow label="Создан">
+          {formatDateTime(order.createdAt)} · {shortName(order.createdBy.fullName)}
+        </InfoRow>
+        {order.comment && (
+          <InfoRow label="Комментарий покупателя">
+            <span className="whitespace-pre-wrap">{order.comment}</span>
           </InfoRow>
-        </dl>
-      </details>
-    </div>
+        )}
+      </dl>
+    </Section>
   );
 }
+
 export function HeaderDialog({ order, onClose }: { order: Order; onClose: () => void }) {
   const update = useUpdateOrder(order.id);
   const [form, setForm] = useState({

@@ -1,5 +1,9 @@
 /* Каждый вложенный сегмент рисует свою ось. После развилки ось родителя
    продолжается нейтральной линией до конца видимого маршрута. */
+.route-segment,
+.route-child {
+  --route-line: color-mix(in srgb, var(--branch) 50%, transparent);
+}
 .route-segment {
   --axis: 11px;
   --indent: 32px;
@@ -7,7 +11,6 @@
   min-width: 0;
 }
 .route-row,
-.route-label,
 .route-links,
 .route-child {
   position: relative;
@@ -18,11 +21,10 @@
   position: absolute;
   left: var(--axis);
   inset-block: 0;
-  border-left: 2px solid color-mix(in srgb, var(--branch) 50%, transparent);
+  border-left: 2px solid var(--route-line);
   pointer-events: none;
 }
-.route-segment:not(.route-child > .route-segment) > .route-visit:first-child > .route-row::before,
-.route-label + .route-visit > .route-row::before {
+.route-segment:not(.route-child > .route-segment) > .route-visit:first-child > .route-row::before {
   top: 20px;
 }
 .route-visit:last-child > .route-row::before {
@@ -31,13 +33,37 @@
 .route-row.current::before {
   bottom: calc(100% - 20px);
 }
-.route-row.current::after {
+.route-row.current:not(:has(> .route-links))::after,
+.current > .route-links::before,
+.current > .route-links + .route-body::before {
   content: '';
   position: absolute;
-  top: 28px;
+  top: 30px;
   bottom: 0;
   left: var(--axis);
   border-left: 2px dashed var(--line-strong);
+}
+/* Непрозрачный изгиб перекрывает пунктир на стыке. */
+.current > .route-links::before {
+  top: 14px;
+}
+.current > .route-links > svg {
+  z-index: 1;
+  color: color-mix(in srgb, var(--branch) 50%, var(--surface));
+}
+.current > .route-links + .route-body {
+  position: relative;
+}
+.current > .route-links + .route-body::before {
+  top: 0;
+}
+.current:has(> .route-links) > .route-heading::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--axis) + 8px);
+  top: 30px;
+  bottom: 0;
+  border-left: 2px solid var(--route-line);
 }
 .route-row.future::before {
   border-left: 2px dashed var(--line-strong);
@@ -45,8 +71,7 @@
 .route-row.future:last-child::before {
   bottom: calc(100% - 20px);
 }
-.route-heading,
-.route-label {
+.route-heading {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -58,7 +83,40 @@
   border-radius: 8px;
   color: var(--muted);
 }
+button.route-heading {
+  position: relative;
+  z-index: 1;
+  margin-left: -8px;
+  width: calc(100% + 8px);
+  padding-left: calc(var(--indent) + 8px);
+  padding-right: 12px;
+}
+button.route-heading .route-pin {
+  left: 12px;
+}
+button.route-heading[aria-expanded='true'] + .route-body {
+  padding-top: 8px;
+}
+button.route-heading:hover::after {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.route-heading {
+    transition:
+      background-color 120ms ease-out,
+      color 120ms ease-out;
+  }
+  button.route-heading::after {
+    transition: opacity 120ms ease-out;
+  }
+  button.route-heading .route-pin {
+    transition:
+      background-color 120ms ease-out,
+      box-shadow 120ms ease-out;
+  }
+}
 button.route-heading:hover {
+  --pin-surface: var(--row-hover);
   background: var(--row-hover);
   color: var(--fg);
   cursor: pointer;
@@ -74,17 +132,17 @@ button.route-heading:hover {
   background: var(--branch);
   color: white;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--surface);
+  box-shadow: 0 0 0 2px var(--pin-surface, var(--surface));
 }
-.current .route-pin,
+.current .route-pin::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: white;
+}
 .future .route-pin {
-  background: var(--surface);
-  border: 5px solid var(--branch);
-}
-.current .route-pin {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--branch) 12%, var(--surface));
-}
-.future .route-pin {
+  background: var(--pin-surface, var(--surface));
   transform: scale(0.75);
   border: 2px solid var(--line-strong);
 }
@@ -92,39 +150,39 @@ button.route-heading:hover {
   color: var(--subtle);
 }
 .route-body {
-  padding: 0 6px 0 var(--indent);
+  --subtle: var(--muted);
+}
+.route-body:not([hidden]) {
+  display: flow-root;
+  padding-left: var(--indent);
   overflow-wrap: anywhere;
 }
-.current .route-body {
+.current .route-body:has(> form:not(.route-preview)) {
+  padding-right: 6px;
   padding-bottom: 16px;
+}
+.current .route-body:has(> form.route-preview) {
+  padding-bottom: 12px;
 }
 .route-child {
   padding-left: var(--indent);
 }
 .route-child::before {
+  /* До нижнего края маркера диаметром 16px в строке 40px. */
+  bottom: 12px;
   border-color: var(--line-strong);
   border-radius: 2px;
 }
-.route-label {
-  font-size: 13px;
-  color: color-mix(in srgb, var(--branch) 80%, var(--fg));
-  font-weight: 550;
-  padding-left: 5px;
-  min-height: 28px;
+.route-child:has(.route-row.future:last-child)::before {
+  /* У будущего этапа маркер уменьшен до 12px. */
+  bottom: 14px;
 }
-.route-label.fork {
-  padding-left: var(--indent);
-  min-height: 42px;
+.route-fork {
+  position: relative;
+  display: block;
+  margin-left: -21px;
+  color: color-mix(in srgb, var(--branch) 50%, var(--surface));
 }
-.route-label.fork > svg {
-  width: 36px;
-  height: 42px;
-  position: absolute;
-  left: -21px;
-  top: 0;
-  color: var(--branch);
-}
-.route-label button,
 .route-links button {
   display: inline-flex;
   align-items: center;
@@ -133,36 +191,22 @@ button.route-heading:hover {
   text-align: left;
   overflow-wrap: anywhere;
 }
-.route-label button:disabled {
-  cursor: default;
-}
-.route-label button:enabled:hover {
-  text-decoration: underline;
-}
 .route-links {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 3px 4px 10px var(--indent);
+  padding: 8px 4px 8px var(--indent);
 }
-.current > .route-links::before {
-  content: '';
-  position: absolute;
-  left: var(--axis);
-  top: -12px;
-  height: 29px;
-  border-left: 2px solid var(--branch);
-  background: var(--surface);
-}
-.route-links::after {
-  content: '';
+.route-links > svg {
   position: absolute;
   left: var(--axis);
   top: 0;
-  width: 16px;
-  height: 17px;
-  border-bottom: 2px solid color-mix(in srgb, var(--branch) 50%, transparent);
-  border-radius: 0 0 0 8px;
+  color: var(--route-line);
+  pointer-events: none;
+}
+/* На пройденном этапе вертикаль уже нарисована самой строкой. */
+.past > .route-links > svg {
+  clip-path: inset(0 0 0 2px);
 }
 .route-links button {
   color: color-mix(in srgb, var(--branch) 76%, var(--fg));

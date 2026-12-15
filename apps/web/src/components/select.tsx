@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { buttonClasses } from './button.tsx';
 import { FIELD_INPUT } from './input.tsx';
 import { POPOVER_ITEM_RADIUS, popoverClasses, scrollIntoList, usePopover } from './popover.tsx';
 import { cx } from './ui.tsx';
@@ -52,6 +53,7 @@ interface SelectProps<T extends string> {
   onChange: (value: T) => void;
   /** Больше одной колонки – сетка (числа месяца): стрелки вверх/вниз ходят по строкам. */
   columns?: number;
+  variant?: 'field' | 'text';
   'aria-describedby'?: string | undefined;
   'aria-invalid'?: boolean;
   className?: string;
@@ -66,6 +68,7 @@ export function Select<T extends string>({
   options,
   onChange,
   columns = 1,
+  variant = 'field',
   className,
   ...aria
 }: SelectProps<T>) {
@@ -198,10 +201,18 @@ export function Select<T extends string>({
         onKeyDown={onKeyDown}
         onKeyUp={preventSpaceClick}
         onBlur={popover.hide}
-        className={cx(TRIGGER, className)}
+        className={
+          variant === 'text'
+            ? buttonClasses({ variant, className: cx('max-w-full', className) })
+            : cx(TRIGGER, className)
+        }
       >
         <span className="block truncate">{selected?.label}</span>
-        <TriggerChevron />
+        {variant === 'text' ? (
+          <ChevronDown aria-hidden size={15} className="inline-arrow" />
+        ) : (
+          <TriggerChevron />
+        )}
       </button>
 
       <div
@@ -212,7 +223,7 @@ export function Select<T extends string>({
           popover.open,
           popover.placement,
           popover.align,
-          grid ? 'w-max' : undefined,
+          grid || variant === 'text' ? 'w-max' : undefined,
         )}
       >
         <div

@@ -1,34 +1,37 @@
 import type { DirectoryUser, Move, Order, OrderStage, SubOrder } from '@webmotiv/shared';
 import { ChevronDown, GitBranch, Undo2, Archive, Ban, Check, ArrowUpRight } from 'lucide-react';
-import { type CSSProperties, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Badge } from '../../components/badge.tsx';
 import { Section } from '../../components/section.tsx';
 import { cx } from '../../components/ui.tsx';
 import { formatDateTime, shortName } from '../../lib/format.ts';
+import { statusColorProps } from '../statuses/status-color.ts';
 import { orderRoute, routePlan } from './order-route.ts';
 import { SubOrderStateBadge } from './order-status.tsx';
 import { StagePanel, StageValuesView, stageExecutorsText, type EditState } from './stage-panel.tsx';
 import { StatusField } from './sub-order-dialogs.tsx';
-import { nextOptions, subOrderKind } from './sub-order.ts';
+import { nextOptions, shownStatus, subOrderKind } from './sub-order.ts';
 import './order-route.css';
 
-const colors = [
-  'var(--accent)',
-  'var(--color-violet-500)',
-  'var(--color-teal-600)',
-  'var(--color-rose-500)',
-  'var(--color-amber-600)',
-];
-export function branchStyle(order: Order, part: SubOrder) {
-  return { '--branch': colors[order.subOrders.indexOf(part) % colors.length] } as CSSProperties;
+function branchProps(part: SubOrder) {
+  const status = shownStatus(part);
+  const props = status && statusColorProps(status.color);
+  return {
+    ...props,
+    style: {
+      ...props?.style,
+      '--branch': status ? 'var(--st-dot)' : 'var(--line-strong)',
+    } as CSSProperties,
+  };
 }
+
 interface Props {
   order: Order;
   sub: SubOrder;
   users: DirectoryUser[];
   onSelect: (id: number) => void;
-  expanded: string | null;
-  onExpand: (key: string | null, stageId: number | null) => void;
+  expanded: string;
+  onExpand: (key: string, stageId: number | null) => void;
   edit: EditState | undefined;
   onEdit: (edit: EditState | undefined) => void;
 }
@@ -93,23 +96,34 @@ function RouteRow({
         </time>
       )}
       {onToggle && (
-        <ChevronDown size={15} className={cx('shrink-0 text-subtle', open && 'rotate-180')} />
+        <ChevronDown
+          size={15}
+          className={cx('inline-arrow shrink-0 text-subtle', open && 'rotate-180')}
+        />
       )}
     </>
   );
   return (
     <div className={'route-row ' + kind}>
       {onToggle ? (
-        <button type="button" className="route-heading" aria-expanded={open} onClick={onToggle}>
+        <button
+          type="button"
+          className="route-heading"
+          aria-current={kind === 'current' ? 'step' : undefined}
+          aria-expanded={open}
+          onClick={onToggle}
+        >
           {content}
         </button>
       ) : (
-        <div className="route-heading" aria-current={kind === 'current' ? 'step' : undefined}>
-          {content}
-        </div>
+        <div className="route-heading">{content}</div>
       )}
       {branches}
-      {children && <div className="route-body">{children}</div>}
+      {children && (
+        <div className="route-body" hidden={open === false}>
+          {children}
+        </div>
+      )}
     </div>
   );
 }
@@ -124,6 +138,7 @@ export function StageList({
   edit,
   onEdit,
 }: Props) {
+  if (sub.state === 'draft') return null;
   const { segments, children } = orderRoute(order.subOrders, sub);
   const stages = new Map(order.stages.map((stage) => [stage.id, stage]));
   const current = stages.get(sub.currentStageId ?? -1);
@@ -131,6 +146,10 @@ export function StageList({
   const options = exit ? nextOptions(order, exit) : [];
   const several = order.subOrders.length > 1;
   const selected = sub.moves.at(-1);
+  function toggle(key: string, stageId: number | null = null) {
+    if (expanded === key) onExpand('closed', null);
+    else onExpand(key, stageId);
+  }
   function preview(
     part: SubOrder,
     stage: OrderStage,
@@ -147,7 +166,7 @@ export function StageList({
         kind={move ? 'past' : 'future'}
         branches={branches}
         open={open}
-        onToggle={() => onExpand(open ? null : key, open ? null : stage.id)}
+        onToggle={() => toggle(key, stage.id)}
       >
         {open && (
           <div className="mb-3 flex flex-col gap-2 rounded-lg bg-sunken p-3 text-[13px] text-muted">
@@ -157,6 +176,7 @@ export function StageList({
             {stage.description && <p>{stage.description}</p>}
             {stage.fields.length > 0 && (
               <>
+                <hr className="my-1 border-line" />
                 {part.moves.filter((m) => m.toStageId === stage.id).length > 1 && (
                   <p className="text-xs text-subtle">
                     Последние сохранённые значения этапа за все посещения
@@ -176,30 +196,32 @@ export function StageList({
     const { part, visits } = entry;
     const next = segments[index + 1]?.part;
     return (
-      <div style={branchStyle(order, part)} className="route-segment">
-        {index === 0 && next && (
-          <div className="route-label">
-            <button type="button" onClick={() => onSelect(part.id)}>
-              {part.number} · {subOrderKind(order, part)} <ArrowUpRight size={14} />
-            </button>
-          </div>
-        )}
+      <div {...branchProps(part)} className="route-segment">
         {visits.map((move) => {
           const stage = move.toStageId === null ? undefined : stages.get(move.toStageId);
           const live = move === selected && part === sub && sub.state === 'active';
           const links = part === sub ? children.get(move.id) : undefined;
           const branches = links && (
             <div className="route-links">
+              <svg aria-hidden="true" width="16" height="25">
+                <path
+                  d="M1 0 V14 A9 9 0 0 0 10 23 H16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                />
+              </svg>
               {links.map((child) => (
                 <button
                   type="button"
                   key={child.id}
-                  style={branchStyle(order, child)}
+                  {...branchProps(child)}
                   onClick={() => onSelect(child.id)}
                   title={formatDateTime(child.createdAt)}
                 >
                   <GitBranch size={13} />
-                  {child.number} · {subOrderKind(order, child)} <ArrowUpRight size={13} />
+                  {child.number} · {subOrderKind(order, child)}{' '}
+                  <ArrowUpRight size={13} className="inline-arrow" />
                 </button>
               ))}
             </div>
@@ -218,9 +240,19 @@ export function StageList({
                 <RouteRow
                   name={stage.name}
                   kind="current"
+                  open={expanded === 'current'}
+                  onToggle={() => toggle('current')}
                   move={move}
                   branches={branches}
-                  extra={<Badge tone="accent">{sub.waitingForMe ? 'Ваш этап' : 'Сейчас'}</Badge>}
+                  extra={
+                    sub.waitingForMe ? (
+                      <span className="inline-flex translate-y-px">
+                        <Badge tone="accent">Ваш этап</Badge>
+                      </span>
+                    ) : (
+                      <Badge tone="accent">Сейчас</Badge>
+                    )
+                  }
                 >
                   <Transition move={move} />
                   <StagePanel
@@ -241,24 +273,15 @@ export function StageList({
           );
         })}
         {next && (
-          <div className="route-child" style={branchStyle(order, next)}>
-            <div className="route-label fork">
-              <svg viewBox="0 0 36 42" aria-hidden="true">
-                <path
-                  d="M1 0 C1 24 33 12 33 42"
-                  stroke="currentColor"
-                  fill="none"
-                  strokeWidth="2"
-                />
-              </svg>
-              <button type="button" onClick={() => onSelect(next.id)} disabled={next === sub}>
-                {next.number} · {subOrderKind(order, next)}
-                {next !== sub && <ArrowUpRight size={14} />}
-              </button>
-              <time className="ml-auto text-xs text-subtle" dateTime={next.createdAt}>
-                {formatDateTime(next.createdAt)}
-              </time>
-            </div>
+          <div className="route-child" {...branchProps(next)}>
+            <svg className="route-fork" width="36" height="20" aria-hidden="true">
+              <path
+                d="M1 0 A10 10 0 0 0 11 10 H23 A10 10 0 0 1 33 20"
+                stroke="currentColor"
+                fill="none"
+                strokeWidth="2"
+              />
+            </svg>
             {segment(index + 1)}
           </div>
         )}
@@ -285,7 +308,7 @@ export function StageList({
       title={several ? 'Маршрут ' + sub.number : 'Маршрут заказа'}
       aside={
         sub.state === 'active' ? (
-          <div className="w-56 max-w-[60%]">
+          <div className="flex max-w-[60%] justify-end">
             <StatusField key={sub.id} order={order} sub={sub} />
           </div>
         ) : (
@@ -293,35 +316,7 @@ export function StageList({
         )
       }
     >
-      {sub.state !== 'draft' && segment(0)}
-      <details
-        className={cx('text-[13px]', sub.state !== 'draft' && 'mt-3 border-t border-line pt-3')}
-        open={sub.state === 'draft' || expanded?.startsWith('scheme-')}
-      >
-        <summary className="w-fit cursor-pointer text-muted hover:text-accent-text">
-          Вся схема · {order.template.name}
-        </summary>
-        <div className="mt-2 flex flex-col gap-2">
-          {order.stages.map((stage) => (
-            <details
-              key={stage.id}
-              open={expanded === 'scheme-' + stage.id}
-              className="rounded-lg bg-sunken px-3 py-2"
-            >
-              <summary className="cursor-pointer font-medium">{stage.name}</summary>
-              <p className="mt-1 text-muted">{stageExecutorsText(order, stage)}</p>
-              {stage.description && <p>{stage.description}</p>}
-              {stage.fields.length > 0 && <StageValuesView sub={sub} stage={stage} users={users} />}
-              <p className="mt-1 text-subtle">
-                Дальше ·{' '}
-                {nextOptions(order, stage)
-                  .map((option) => option.name)
-                  .join(' или ')}
-              </p>
-            </details>
-          ))}
-        </div>
-      </details>
+      <div className="pl-2">{segment(0)}</div>
     </Section>
   );
 }

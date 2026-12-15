@@ -240,7 +240,7 @@ function TransitionText({
         auto ? 'text-subtle' : 'text-accent-text',
       )}
     >
-      <ChevronRight aria-hidden size={14} strokeWidth={1.75} className="shrink-0" />
+      <ChevronRight aria-hidden size={14} strokeWidth={1.75} className="inline-arrow shrink-0" />
       <span className="truncate">
         {targets.length === 0 ? 'некуда' : fork ? 'Развилка' : targets[0]}
       </span>

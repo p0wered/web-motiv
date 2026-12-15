@@ -118,7 +118,10 @@ export function FilterSelect({
           aria-hidden
           size={14}
           strokeWidth={1.75}
-          className={cx('shrink-0 transition-transform duration-150', open && 'rotate-180')}
+          className={cx(
+            'inline-arrow shrink-0 transition-transform duration-150',
+            open && 'rotate-180',
+          )}
         />
       </button>
       <div

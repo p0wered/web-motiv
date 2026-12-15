@@ -20,6 +20,7 @@ interface MenuButtonProps {
   menuLabel: string;
   variant?: 'secondary' | 'outline' | 'ghost';
   rounded?: ButtonRounded;
+  square?: boolean;
 }
 
 /** Кнопка с выпадающим меню (WAI-ARIA «menu button»): стрелки, Home/End, Esc. */
@@ -30,6 +31,7 @@ export function MenuButton({
   menuLabel,
   variant = 'secondary',
   rounded,
+  square = false,
 }: MenuButtonProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -96,6 +98,7 @@ export function MenuButton({
         className={buttonClasses({
           variant,
           rounded,
+          square,
           className: 'aria-expanded:border-accent/60 aria-expanded:bg-accent/12',
         })}
       >

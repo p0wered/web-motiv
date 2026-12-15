@@ -9,17 +9,16 @@ import { ConfirmDialog } from '../../components/dialog.tsx';
 import { Page } from '../../components/page.tsx';
 import { LoadError, Loading } from '../../components/status.tsx';
 import { CARD, cx, Notice } from '../../components/ui.tsx';
-import { shortName } from '../../lib/format.ts';
-import { Section } from '../../components/section.tsx';
+import { statusColorProps } from '../statuses/status-color.ts';
 import { FinanceSection } from './finance-section.tsx';
 import { OrderActions } from './order-actions.tsx';
 import { OrderDocuments } from './order-documents.tsx';
 import { OrderFeed } from './order-history.tsx';
 import { OrderInfo } from './order-info.tsx';
 import { OrderStateBadge } from './order-status.tsx';
-import { branchStyle, StageList } from './stage-list.tsx';
+import { StageList } from './stage-list.tsx';
 import type { EditState } from './stage-panel.tsx';
-import { subOrderKind } from './sub-order.ts';
+import { shownStatus } from './sub-order.ts';
 
 export function OrderPage() {
   const id = Number(useParams().id);
@@ -44,25 +43,19 @@ function OrderView({ id }: { id: number }) {
     (target && target !== sub?.currentStageId
       ? last
         ? 'visit-' + last.id
-        : 'scheme-' + target
-      : null);
+        : 'plan-' + target
+      : 'current');
 
-  function select(partId: number, step?: string | null, stageId?: number | null) {
+  function select(partId: number, step?: string, stageId?: number | null) {
     const query = new URLSearchParams();
     if (partId !== data?.subOrders[0]?.id) query.set('sub', String(partId));
-    if (step) query.set('step', step);
+    if (step && step !== 'current') query.set('step', step);
     if (stageId) query.set('stage', String(stageId));
     setParams(query, { replace: true });
   }
   return (
     <Page
       width="order"
-      description={
-        data &&
-        [data.customer, shortName(data.responsible.fullName), data.systemId]
-          .filter(Boolean)
-          .join(' · ')
-      }
       title={data ? `Заказ ${data.number}` : 'Заказ'}
       badge={data && data.state !== 'active' && <OrderStateBadge state={data.state} />}
       back={{ to: data?.state === 'draft' ? '/orders?view=drafts' : '/orders', label: 'Заказы' }}
@@ -82,70 +75,85 @@ function OrderView({ id }: { id: number }) {
       {order.isError && <LoadError error={order.error} onRetry={() => void order.refetch()} />}
 
       {data && sub && (
-        <>
-          <OrderInfo order={data} />
-          {data.state === 'draft' && <DraftPanel order={data} />}
-          {data.subOrders.length > 1 && (
-            <Section
-              title="Подзаказы"
-              aside={<span className="text-xs text-subtle">{data.subOrders.length}</span>}
-            >
+        <div className="grid min-w-0 items-start gap-6 @[54rem]/order:grid-cols-[minmax(0,1fr)_clamp(18rem,28cqw,23rem)]">
+          <aside
+            aria-label="Информация о заказе"
+            className="min-w-0 @[54rem]/order:sticky @[54rem]/order:top-6 @[54rem]/order:col-start-2 @[54rem]/order:row-start-1 @[54rem]/order:max-h-[calc(100dvh-3rem)] @[54rem]/order:overflow-y-auto"
+          >
+            <OrderInfo order={data} />
+          </aside>
+          <div className="flex min-w-0 flex-col gap-6 @[54rem]/order:col-start-1 @[54rem]/order:row-start-1">
+            {data.state === 'draft' && <DraftPanel order={data} />}
+            {data.subOrders.length > 1 && (
               <div
                 role="group"
                 aria-label="Подзаказы"
-                className="grid gap-1.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))]"
+                className={cx(CARD, 'flex flex-wrap gap-1 p-2')}
               >
                 {data.subOrders.map((item) => {
-                  const active = item === sub;
-                  const dirty = edits[item.moves.at(-1)?.id ?? -1];
+                  // Как в списке заказов: у завершённого и отменённого статуса нет – полоска серая.
+                  const status = shownStatus(item);
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      aria-pressed={active}
+
+                      aria-pressed={item.id === sub.id}
                       onClick={() => select(item.id)}
-                      style={branchStyle(data, item)}
                       className={cx(
-                        'flex cursor-pointer flex-col gap-1 rounded-xl px-3 py-2.5 text-left text-sm',
-                        active
-                          ? 'bg-[color-mix(in_srgb,var(--branch)_10%,var(--surface))] ring-1 ring-inset ring-[color-mix(in_srgb,var(--branch)_35%,transparent)]'
-                          : 'hover:bg-row-hover',
+                        'flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg pl-1.5 pr-3 py-1.5 text-left transition-colors duration-100',
+                        item.id === sub.id ? 'bg-row-hover' : 'hover:bg-row-hover',
                       )}
                     >
-                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span aria-hidden className="size-2 rounded-full bg-(--branch)" />
-                        <span className="tabular font-semibold">{item.number}</span>
-                        <span className="text-xs text-subtle">{subOrderKind(data, item)}</span>
+                      <span
+                        aria-hidden
+                        {...(status && statusColorProps(status.color))}
+                        className={cx(
+                          'w-[3px] shrink-0 self-stretch rounded-full',
+                          status ? 'bg-(--st-dot)' : 'bg-line-strong',
+                        )}
+                      />
+                      <span className="min-w-0">
+                        <span
+                          className={cx(
+                            'tabular block text-sm',
+                            item.id === sub.id ? 'font-medium text-fg' : 'text-muted',
+                          )}
+                        >
+                          {item.number}
+                          {edits[item.moves.at(-1)?.id ?? -1] && (
+                            <span className="ml-2 text-xs text-accent-text">Не сохранено</span>
+                          )}
+                        </span>
+                        <span className="block max-w-48 truncate text-xs text-subtle">
+                          {placeOf(data, item)}
+                        </span>
                       </span>
-                      <span className="text-[13px] wrap-anywhere text-muted">
-                        {placeOf(data, item)}
-                      </span>
-                      {dirty && <span className="text-xs text-accent-text">Не сохранено</span>}
                     </button>
                   );
                 })}
               </div>
-            </Section>
-          )}
-          <StageList
-            order={data}
-            sub={sub}
-            users={users.data ?? []}
-            expanded={expanded}
-            onExpand={(step, stageId) => select(sub.id, step, stageId)}
-            onSelect={select}
-            edit={visit !== undefined ? edits[visit] : undefined}
-            onEdit={(edit) => {
-              if (visit !== undefined)
-                setEdits((prev) =>
-                  prev[visit] === edits[visit] ? { ...prev, [visit]: edit } : prev,
-                );
-            }}
-          />
-          <OrderDocuments order={data} />
-          {data.state !== 'draft' && <FinanceSection order={data} />}
-          <OrderFeed order={data} />
-        </>
+            )}
+            <StageList
+              order={data}
+              sub={sub}
+              users={users.data ?? []}
+              expanded={expanded}
+              onExpand={(step, stageId) => select(sub.id, step, stageId)}
+              onSelect={select}
+              edit={visit !== undefined ? edits[visit] : undefined}
+              onEdit={(edit) => {
+                if (visit !== undefined)
+                  setEdits((prev) =>
+                    prev[visit] === edits[visit] ? { ...prev, [visit]: edit } : prev,
+                  );
+              }}
+            />
+            <OrderDocuments order={data} />
+            {data.state !== 'draft' && <FinanceSection order={data} />}
+            <OrderFeed order={data} />
+          </div>
+        </div>
       )}
     </Page>
   );

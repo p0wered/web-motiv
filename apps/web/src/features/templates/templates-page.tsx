@@ -43,7 +43,7 @@ const COLUMNS: Column<Template>[] = [
                       aria-label="затем"
                       size={13}
                       strokeWidth={1.75}
-                      className="inline align-[-2px] text-subtle"
+                      className="inline-arrow inline align-[-2px] text-subtle"
                     />{' '}
                   </>
                 )}

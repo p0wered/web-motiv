@@ -183,7 +183,9 @@ function HeaderCell({
         )}
       >
         <span className="truncate">{column.header}</span>
-        {active && <Arrow aria-hidden size={13} strokeWidth={2} className="shrink-0" />}
+        {active && (
+          <Arrow aria-hidden size={13} strokeWidth={2} className="inline-arrow shrink-0" />
+        )}
       </button>
     </div>
   );

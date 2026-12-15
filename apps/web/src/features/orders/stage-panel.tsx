@@ -134,7 +134,11 @@ export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: 
   );
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form
+      onSubmit={submit}
+      noValidate
+      className={editable ? undefined : 'route-preview rounded-lg bg-sunken p-3'}
+    >
       <p className="mb-3 text-[13px] text-subtle">
         Исполнитель · {stageExecutorsText(order, stage)}
       </p>
@@ -195,7 +199,12 @@ export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: 
             ))}
           </fieldset>
         ) : (
-          <StageValuesView sub={sub} stage={stage} users={users} />
+          stage.fields.length > 0 && (
+            <>
+              <hr className="border-line" />
+              <StageValuesView sub={sub} stage={stage} users={users} />
+            </>
+          )
         )}
       </div>
       {editable && (

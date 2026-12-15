@@ -36,15 +36,18 @@ export function Page({
   // relative – точка отсчёта для кнопки «назад» у левого края области контента.
   return (
     // min-h-full и flex-1 – страница не ниже экрана: строка формы с mt-auto встаёт к его низу.
-    <div className="relative flex min-h-full flex-col">
+    <div
+      className={cx(
+        'relative flex min-h-full flex-col',
+        width === 'order' && '@container/order px-6',
+      )}
+    >
       <div
         className={cx(
-          'mx-auto flex w-full flex-1 flex-col gap-6 px-6 pt-6 pb-12',
-          width === 'narrow'
-            ? 'max-w-[680px]'
-            : width === 'order'
-              ? 'max-w-[790px]'
-              : 'max-w-[1400px]',
+          'mx-auto flex w-full flex-1 flex-col gap-6 pt-6 pb-12',
+          width === 'narrow' && 'max-w-[680px] px-6',
+          width === 'wide' && 'max-w-[1400px] px-6',
+          width === 'order' && 'max-w-[1056px]',
         )}
       >
         <header className="flex min-h-9 flex-wrap items-end justify-between gap-3 pl-1">
@@ -67,7 +70,12 @@ export function Page({
                     ),
                   })}
                 >
-                  <ChevronLeft aria-hidden size={18} strokeWidth={1.75} />
+                  <ChevronLeft
+                    aria-hidden
+                    size={18}
+                    strokeWidth={1.75}
+                    className={width === 'narrow' ? 'lg:inline-arrow' : undefined}
+                  />
                   {width === 'narrow' && <span className="max-lg:hidden">{back.label}</span>}
                 </Link>
               )}

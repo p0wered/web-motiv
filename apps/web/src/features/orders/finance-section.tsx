@@ -104,7 +104,7 @@ export function FinanceSection({ order }: { order: Order }) {
                 aria-hidden
                 size={14}
                 strokeWidth={1.75}
-                className={cx('transition-transform', entriesOpen && 'rotate-180')}
+                className={cx('inline-arrow transition-transform', entriesOpen && 'rotate-180')}
               />
             </Button>
             <Reveal open={entriesOpen}>
@@ -124,7 +124,6 @@ export function FinanceSection({ order }: { order: Order }) {
                         entry={entry}
                         sub={subNumber(entry.subOrderId)}
                         onEdit={finance.canEdit ? () => setEditing(entry) : undefined}
-                        onPreview={setPreview}
                       />
                     </li>
                   ))}
@@ -177,19 +176,11 @@ function EntryRow({
   entry,
   sub,
   onEdit,
-  onPreview,
 }: {
   entry: FinanceEntry;
   sub: string | undefined;
   onEdit: (() => void) | undefined;
-  onPreview: (file: OrderFile) => void;
 }) {
-  const latest = entry.files.filter(
-    (file) =>
-      !entry.files.some(
-        (other) => other.documentId === file.documentId && other.version > file.version,
-      ),
-  );
   const heading = (
     <>
       <span className="flex items-baseline justify-between gap-2">
@@ -228,17 +219,6 @@ function EntryRow({
       ) : (
         <div>{heading}</div>
       )}
-      {latest.map((file) => (
-        <button
-          key={file.id}
-          type="button"
-          onClick={() => onPreview(file)}
-          className="flex max-w-full cursor-pointer items-center gap-1.5 text-left text-xs text-muted hover:text-accent"
-        >
-          <Paperclip aria-hidden size={12} strokeWidth={1.75} className="shrink-0" />
-          <span className="truncate">{file.name}</span>
-        </button>
-      ))}
     </div>
   );
 }
@@ -417,7 +397,7 @@ function EntryDialog({
                 <button
                   type="button"
                   onClick={() => onPreview(file)}
-                  className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm hover:text-accent"
+                  className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm transition-colors duration-120 ease-out hover:text-accent motion-reduce:transition-none"
                 >
                   {file.name}
                 </button>
