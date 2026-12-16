@@ -149,6 +149,8 @@ export const moveSchema = z.object({
   kind: z.enum(MOVE_KINDS),
   fromStageId: z.number().nullable(),
   toStageId: z.number().nullable(),
+  /** null для архива и старых посещений без сохранённого снимка. */
+  stageValues: z.record(z.string(), stageFieldValueSchema).nullable(),
   comment: z.string(),
   actor: userRefSchema.nullable(),
   at: z.iso.datetime(),

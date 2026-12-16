@@ -6,6 +6,7 @@ function move(id: number, toStageId: number | null): Move {
   return {
     id,
     toStageId,
+    stageValues: {},
     kind: 'forward',
     fromStageId: null,
     actor: null,

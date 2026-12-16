@@ -170,7 +170,6 @@ function DraftPanel({ order }: { order: Order }) {
   const start = useStartOrder(order.id);
   const remove = useDeleteDraft(order.id);
   const [confirm, setConfirm] = useState<'start' | 'delete' | null>(null);
-  const first = order.stages[0];
   const error = [start.error, remove.error].find(
     (item) => item && !(isApiError(item, 409) && item.code === 'version_conflict'),
   );
@@ -180,8 +179,7 @@ function DraftPanel({ order }: { order: Order }) {
       <div className="min-w-0 flex-1 basis-80">
         <p className="text-sm font-medium text-fg">Черновик – его видите только вы</p>
         <p className="mt-0.5 text-[13px] text-subtle">
-          Когда всё готово, запустите заказ: он получит системный ID и встанет на этап «
-          {first?.name ?? '–'}».
+          Когда всё готово, запустите заказ
         </p>
       </div>
       {order.canStart && (

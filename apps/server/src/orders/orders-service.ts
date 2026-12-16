@@ -460,6 +460,7 @@ export class OrdersService {
           kind: move.kind,
           fromStageId: move.fromStageId,
           toStageId: move.toStageId,
+          stageValues: move.stageValues,
           comment: move.comment,
           actor: move.actorId === null ? null : (refs.users.get(move.actorId) ?? null),
           at: move.at.toISOString(),
@@ -787,6 +788,19 @@ export class OrdersService {
           set: { values, updatedAt: now },
         })
         .run();
+      // Время переходов может совпадать. Меняем только последнее посещение подзаказа.
+      const visit = tx
+        .select({ id: subOrderMoves.id })
+        .from(subOrderMoves)
+        .where(eq(subOrderMoves.subOrderId, sub.id))
+        .orderBy(desc(subOrderMoves.id))
+        .limit(1);
+      const updated = tx
+        .update(subOrderMoves)
+        .set({ stageValues: values })
+        .where(and(inArray(subOrderMoves.id, visit), eq(subOrderMoves.toStageId, stage.id)))
+        .run();
+      if (!updated.changes) throw new HttpError(409, 'Не найдено текущее прохождение этапа.');
       this.touchSub(tx, sub, {});
       this.touch(tx, order, {});
       recordEvent(tx, {
@@ -1072,6 +1086,7 @@ export class OrdersService {
         kind,
         fromStageId: sub.currentStageId,
         toStageId: to?.id ?? null,
+        stageValues: to ? this.valuesOf(tx, sub.id, to.id) : null,
         comment,
         actorId: viewer.id,
         at: now,

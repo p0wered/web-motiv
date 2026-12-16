@@ -35,7 +35,10 @@ export function Field({ label, error, hint, children }: FieldProps) {
         </label>
       </div>
       {note && (
-        <p id={noteId} className={cx('px-1 text-[13px]', error ? 'text-danger' : 'text-subtle')}>
+        <p
+          id={noteId}
+          className={cx('px-1', error ? 'text-[13px] text-danger' : 'text-[11px] text-subtle')}
+        >
           {note}
         </p>
       )}

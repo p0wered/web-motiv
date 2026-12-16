@@ -34,6 +34,11 @@ export function FilePreview({
   versionPicker?: { versions: OrderFile[]; onSelect: (file: OrderFile) => void } | undefined;
 }) {
   const kind = file ? previewKind(file) : null;
+  const versionOptions =
+    versionPicker?.versions.map((item) => ({
+      value: String(item.id),
+      label: `№${item.version} · ${formatDateTime(item.uploadedAt)}`,
+    })) ?? [];
   return (
     <Dialog
       open={file !== null}
@@ -44,16 +49,20 @@ export function FilePreview({
       headerAside={
         file &&
         versionPicker && (
-          <div className="ml-auto w-72 max-w-full">
+          <div className="ml-auto w-max max-w-full">
+            {/* Ширина по самой длинной версии с запасом на отступы и галочку списка. */}
+            <span
+              aria-hidden
+              className="block h-0 overflow-hidden pr-18 text-sm font-medium whitespace-pre"
+            >
+              {versionOptions.map((option) => option.label).join('\n')}
+            </span>
             <Field label="Версия документа">
               {({ id }) => (
                 <Select
                   id={id}
                   value={String(file.id)}
-                  options={versionPicker.versions.map((item) => ({
-                    value: String(item.id),
-                    label: `№${item.version} · ${formatDateTime(item.uploadedAt)}`,
-                  }))}
+                  options={versionOptions}
                   onChange={(id) => {
                     const selected = versionPicker.versions.find((item) => String(item.id) === id);
                     if (selected) versionPicker.onSelect(selected);

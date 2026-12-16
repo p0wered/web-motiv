@@ -261,6 +261,8 @@ export const subOrderMoves = sqliteTable(
     fromStageId: integer('from_stage_id').references(() => orderStages.id),
     /** Пусто – архив. */
     toStageId: integer('to_stage_id').references(() => orderStages.id),
+    /** Данные конкретного прохождения. Пустой объект — поля не заполнены. */
+    stageValues: text('stage_values', { mode: 'json' }).$type<StageValues>(),
     comment: text('comment').notNull().default(''),
     actorId: integer('actor_id').references(() => users.id),
     at: timestamp('at').notNull(),

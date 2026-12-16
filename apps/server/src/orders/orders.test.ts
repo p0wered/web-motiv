@@ -18,6 +18,7 @@ interface SubJson {
   returnToStageId: number | null;
   status: { name: string } | null;
   values: Record<string, Record<string, unknown>>;
+  moves: { toStageId: number | null; stageValues: Record<string, unknown> | null }[];
   canAct: boolean;
   cancelled: boolean;
 }
@@ -277,6 +278,25 @@ describe('движение по схеме', () => {
       .filter((event: { action: string }) => event.action === 'order.moved')
       .map((event: { payload: { to: string | null } }) => event.payload.to);
     expect(moves).toEqual([null, 'Отгрузка', 'Закупка', 'Счёт']);
+  });
+
+  it('возврат копирует значения, правки не меняют прошлое прохождение', async () => {
+    const office = await setupOffice();
+    const { t, as, fields, stageIds } = office;
+    let order = await atPurchase(office);
+    const invoices = () =>
+      sub(order)
+        .moves.filter((m) => m.toStageId === stageIds.schet)
+        .map((m) => m.stageValues?.[fields.invoice.id]);
+    order = (await back(t, as.zakup, sub(order))).json();
+    expect(invoices()).toEqual(['СЧ-1', 'СЧ-1']);
+    order = (
+      await save(t, as.buh, sub(order), stageIds.schet, { [fields.invoice.id]: 'СЧ-2' })
+    ).json();
+    expect(invoices()).toEqual(['СЧ-1', 'СЧ-2']);
+    order = (await forward(t, as.buh, sub(order), stageIds.zakupka)).json();
+    order = (await back(t, as.zakup, sub(order))).json();
+    expect(invoices()).toEqual(['СЧ-1', 'СЧ-2', 'СЧ-2']);
   });
 
   it('«Вернуть» – на этап, с которого пришёл; повторно – дальше назад; значения целы', async () => {

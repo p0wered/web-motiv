@@ -1,10 +1,10 @@
 import type { DirectoryUser, Move, Order, OrderStage, SubOrder } from '@webmotiv/shared';
-import { ChevronDown, GitBranch, Undo2, Archive, Ban, Check, ArrowUpRight } from 'lucide-react';
+import { ChevronDown, GitBranch, Archive, Ban, Check, ArrowUpRight } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Badge } from '../../components/badge.tsx';
 import { Section } from '../../components/section.tsx';
 import { cx } from '../../components/ui.tsx';
-import { formatDateTime, shortName } from '../../lib/format.ts';
+import { formatDateTime } from '../../lib/format.ts';
 import { statusColorProps } from '../statuses/status-color.ts';
 import { orderRoute, routePlan } from './order-route.ts';
 import { SubOrderStateBadge } from './order-status.tsx';
@@ -39,12 +39,15 @@ interface Props {
 function Transition({ move }: { move: Move }) {
   if (!move.comment) return null;
   return (
-    <p className="mb-3 rounded-lg bg-sunken px-3 py-2 text-[13px] whitespace-pre-wrap wrap-anywhere text-muted">
-      {move.kind === 'return' && move.actor && (
-        <span className="block font-medium">{shortName(move.actor.fullName)}</span>
-      )}
-      {move.comment}
-    </p>
+    <>
+      <p className="whitespace-pre-wrap wrap-anywhere">
+        {move.kind === 'return' && (
+          <span className="block font-medium">Комментарий к возврату</span>
+        )}
+        {move.comment}
+      </p>
+      <hr className="my-1 border-line" />
+    </>
   );
 }
 
@@ -82,10 +85,9 @@ function RouteRow({
       >
         {name}
       </span>
-      {move?.kind === 'return' && (
-        <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
-          <Undo2 size={13} />
-          Возврат
+      {kind === 'current' && move?.kind === 'return' && (
+        <span className="inline-flex translate-y-px">
+          <Badge tone="accent">Возврат</Badge>
         </span>
       )}
       {move?.kind === 'unarchive' && <Badge>Из архива</Badge>}
@@ -150,13 +152,7 @@ export function StageList({
     if (expanded === key) onExpand('closed', null);
     else onExpand(key, stageId);
   }
-  function preview(
-    part: SubOrder,
-    stage: OrderStage,
-    key: string,
-    move?: Move,
-    branches?: ReactNode,
-  ) {
+  function preview(stage: OrderStage, key: string, move?: Move, branches?: ReactNode) {
     const open = expanded === key;
     return (
       <RouteRow
@@ -169,7 +165,7 @@ export function StageList({
         onToggle={() => toggle(key, stage.id)}
       >
         {open && (
-          <div className="mb-3 flex flex-col gap-2 rounded-lg bg-sunken p-3 text-[13px] text-muted">
+          <div className="mb-3 flex flex-col gap-2 rounded-lg bg-sunken p-4 text-[13px] text-muted">
             {move && <Transition move={move} />}
             {move?.actor && <p>На этап перевёл: {move.actor.fullName}</p>}
             <p>Исполнитель: {stageExecutorsText(order, stage)}</p>
@@ -177,12 +173,11 @@ export function StageList({
             {stage.fields.length > 0 && (
               <>
                 <hr className="my-1 border-line" />
-                {part.moves.filter((m) => m.toStageId === stage.id).length > 1 && (
-                  <p className="text-xs text-subtle">
-                    Последние сохранённые значения этапа за все посещения
-                  </p>
+                {move?.stageValues === null ? (
+                  <p>Данные этого прохождения не сохранились.</p>
+                ) : (
+                  <StageValuesView values={move?.stageValues ?? {}} stage={stage} users={users} />
                 )}
-                <StageValuesView sub={part} stage={stage} users={users} />
               </>
             )}
           </div>
@@ -234,7 +229,11 @@ export function StageList({
                   kind="archive"
                   move={move}
                 >
-                  {move.comment && <Transition move={move} />}
+                  {move.comment && (
+                    <p className="mb-3 rounded-lg bg-sunken px-3 py-2 text-[13px] whitespace-pre-wrap wrap-anywhere text-muted">
+                      {move.comment}
+                    </p>
+                  )}
                 </RouteRow>
               ) : live ? (
                 <RouteRow
@@ -254,8 +253,8 @@ export function StageList({
                     )
                   }
                 >
-                  <Transition move={move} />
                   <StagePanel
+                    transition={<Transition move={move} />}
                     key={move.id}
                     order={order}
                     sub={sub}
@@ -267,7 +266,7 @@ export function StageList({
                   />
                 </RouteRow>
               ) : (
-                preview(part, stage, 'visit-' + move.id, move, branches)
+                preview(stage, 'visit-' + move.id, move, branches)
               )}
             </div>
           );
@@ -287,7 +286,7 @@ export function StageList({
         )}
         {!next && (
           <>
-            {path.map((stage) => preview(sub, stage, 'plan-' + stage.id))}
+            {path.map((stage) => preview(stage, 'plan-' + stage.id))}
             {options.length > 0 && (
               <RouteRow
                 name={

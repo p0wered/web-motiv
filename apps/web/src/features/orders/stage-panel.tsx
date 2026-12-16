@@ -4,8 +4,9 @@ import {
   type Order,
   type OrderStage,
   type SubOrder,
+  type StageValues,
 } from '@webmotiv/shared';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { isApiError } from '../../api/client.ts';
 import { useForward, useOrder, useReturn, useSaveStage } from '../../api/orders.ts';
 import { Button } from '../../components/button.tsx';
@@ -23,6 +24,7 @@ import { nextOptions } from './sub-order.ts';
 const VERSION_CONFLICT = 'version_conflict';
 
 interface StagePanelProps {
+  transition: ReactNode;
   order: Order;
   sub: SubOrder;
   stage: OrderStage;
@@ -49,11 +51,10 @@ export interface EditState {
   base: Draft;
 }
 export function StageValuesView({
-  sub,
+  values,
   stage,
   users,
-}: Pick<StagePanelProps, 'sub' | 'stage' | 'users'>) {
-  const values = sub.values[stage.id] ?? {};
+}: Pick<StagePanelProps, 'stage' | 'users'> & { values: StageValues }) {
   return (
     <dl className="flex flex-col gap-3">
       {stage.fields.map((field) => (
@@ -67,7 +68,16 @@ export function StageValuesView({
     </dl>
   );
 }
-export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: StagePanelProps) {
+export function StagePanel({
+  transition,
+  order,
+  sub,
+  stage,
+  users,
+  onMoved,
+  edit,
+  onEdit,
+}: StagePanelProps) {
   const values = sub.values[stage.id] ?? {};
 
   const base = toDraft(stage.fields, values);
@@ -150,6 +160,7 @@ export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: 
             : 'flex flex-col gap-3 text-[13px] text-muted'
         }
       >
+        {transition}
         <p>Исполнитель: {stageExecutorsText(order, stage)}</p>
         {stage.description && <p>{stage.description}</p>}
       </div>
@@ -169,17 +180,14 @@ export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: 
           {editable ? 'Полей нет – когда этап выполнен, нажмите «Готово».' : 'Полей нет.'}
         </p>
       ) : editable ? (
-        <fieldset
-          disabled={save.isPending}
-          className="grid min-w-0 gap-3 @[29rem]/stage:grid-cols-2"
-        >
+        <fieldset disabled={save.isPending} className="flex min-w-0 flex-wrap gap-3">
           {stage.fields.map((field) => (
             <div
               key={field.id}
               className={
-                field.type === 'textarea' || stage.fields.length === 1
-                  ? '@[29rem]/stage:col-span-2'
-                  : 'min-w-0'
+                field.type === 'textarea'
+                  ? 'min-w-0 basis-full'
+                  : 'min-w-0 grow basis-full @[29rem]/stage:basis-[calc(50%-0.375rem)]'
               }
             >
               <FieldInput
@@ -209,7 +217,7 @@ export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: 
       ) : (
         <>
           <hr className="border-line" />
-          <StageValuesView sub={sub} stage={stage} users={users} />
+          <StageValuesView values={values} stage={stage} users={users} />
         </>
       )}
       {editable && (
@@ -257,7 +265,7 @@ export function StagePanel({ order, sub, stage, users, onMoved, edit, onEdit }: 
               </>
             )}
             {((!dirty && savedAt !== null) || save.isPending) && (
-              <div className="col-span-2">
+              <div className="col-span-2 @[29rem]/stage:pl-2">
                 <SaveStatus savedAt={savedAt} pending={save.isPending} />
               </div>
             )}
